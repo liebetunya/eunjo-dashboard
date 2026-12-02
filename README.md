@@ -29,11 +29,12 @@
 이 저장소가 은조님 대시보드예요. `main`에 올리면 GitHub Actions가 뉴스 JSON을 받아 GitHub Pages에 배포해요.
 
 ### GitHub Pages
-1. 내 저장소 → **Settings → Pages**
-2. **Build and deployment → Source** 를 **GitHub Actions** 로 바꿔요.
-3. **Actions** 탭에서 "I understand my workflows, go ahead and enable them"을 눌러 켜고, **사이트 배포 + 뉴스 갱신** 을 **Run workflow** 로 한 번 실행해요.
-4. 1~2분 뒤 `https://내아이디.github.io/저장소이름/` 에서 열려요.
-   - 뉴스 헤드라인은 이 Actions가 30분마다 새로 받아 와요. 처음 한 번은 직접 실행해야 뉴스가 보여요.
+사이트가 열려면 저장소 주인이 Pages를 한 번 켜야 해요. (앱 계정은 이 설정을 바꿀 수 없어요.)
+
+1. https://github.com/liebetunya/eunjo-dashboard/settings/pages 에서 **Build and deployment → Source** 를 **GitHub Actions** 로 바꿔요.
+2. https://github.com/liebetunya/eunjo-dashboard/actions/runs/46819851581 를 **Re-run** 하거나, Actions 탭의 **사이트 배포 + 뉴스 갱신** 을 **Run workflow** 로 실행해요.
+3. 1~2분 뒤 https://liebetunya.github.io/eunjo-dashboard/ 에서 열려요.
+   - 뉴스 헤드라인은 이 Actions가 30분마다 새로 받아 와요. 한국경제 RSS는 403이라 빠져 있고, 기본 언론사는 연합뉴스예요.
 
 ### `config.js` 고치기
 GitHub에서 `config.js` 파일을 열고 연필(✎) 버튼으로 바로 고칠 수 있어요.
