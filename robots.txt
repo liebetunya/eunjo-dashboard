@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://aihubos.github.io/dashboard-reference/sitemap.xml
+Sitemap: https://liebetunya.github.io/eunjo-dashboard/sitemap.xml

@@ -2,7 +2,7 @@
  * (사업자용: 거래처 미팅, 팀 회의, 고객 상담 기록에 쓰기 좋아요. 아래 샘플은 모두 '예시'예요.) */
 (function () {
   var TYPES = ['정기 회의', '거래처 미팅', '고객 상담', '아이디어 회의', '기타'];
-  function plus(n) { var d = new Date(); d.setDate(d.getDate() + n); return Dashboard.today(d); }
+  function plus(n) { return Dashboard.addDays(n); }
   Dashboard.registerModule({
     id: 'meetings',
     title: '회의·미팅 노트',
@@ -11,8 +11,8 @@
     description: '회의 유형·참석자·결정 사항·후속 할 일을 정리해요. 거래처 미팅이나 고객 상담 기록에 좋아요.',
     defaults: function () {
       return { filter: 'all', items: [
-        { id: 1, title: '주간 운영 회의 (예시)', type: '정기 회의', date: plus(-1), who: '김대표, 이실장, 박매니저 (예시)', purpose: '이번 주 매출·재고 점검', notes: '신제품 소개 페이지는 금요일까지 공개하기로 함 (예시)', actions: [{ t: '소개 페이지 초안 작성', done: true }, { t: '재고 수량 다시 세기', done: false }] },
-        { id: 2, title: '신규 거래처 첫 미팅 (예시)', type: '거래처 미팅', date: plus(2), who: '○○상사 담당자 (예시)', purpose: '납품 조건과 일정 협의', notes: '', actions: [{ t: '견적서 준비', done: false }] }
+        { id: 1, title: '주간 콘텐츠 점검 (예시)', type: '아이디어 회의', date: plus(0), who: '(예시)', purpose: '블로그·쇼츠 이번 주 주제 (예시)', notes: '예시 메모예요. 실제 내용으로 바꿔 적으세요.', actions: [{ t: '글감 하나 정하기 (예시)', done: false }] },
+        { id: 2, title: '쇼츠 기획 (예시)', type: '아이디어 회의', date: plus(2), who: '(예시)', purpose: '생활의기준 쇼츠 구성 (예시)', notes: '', actions: [{ t: '촬영 순서 적기 (예시)', done: false }] }
       ] };
     },
     metric: function (ctx) {

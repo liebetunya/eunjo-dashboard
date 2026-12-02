@@ -33,6 +33,8 @@ FEEDS = [
     ("donga-economy", "동아일보 경제", "economy", "https://rss.donga.com/economy.xml"),
     ("mk", "매일경제", "economy", "https://www.mk.co.kr/rss/30000001/"),
     ("mt", "머니투데이", "economy", "https://rss.mt.co.kr/mt_news.xml"),
+    # 한국경제 RSS(hankyung.com/feed/…)는 2026-12-02 확인 때 403이라 넣지 않아요. 서울경제로 대체합니다.
+    ("sedaily", "서울경제", "economy", "https://www.sedaily.com/rss/economy"),
     # IT·과학
     ("etnews", "전자신문", "it", "https://rss.etnews.com/Section901.xml"),
     ("zdnet", "ZDNet Korea", "it", "https://feeds.feedburner.com/zdkorea"),

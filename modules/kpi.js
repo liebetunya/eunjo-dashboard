@@ -7,16 +7,16 @@
     title: '매출·KPI',
     icon: 'chart',
     size: 'half',
-    description: '월별 매출과 목표를 막대로 보고, 달성률·전월 대비를 자동 계산해요 (예시 숫자).',
+    description: '월별 매출과 목표를 막대로 봐요. 처음 숫자는 비어 있어요 (0 · 예시). 실제 매출은 이 브라우저에만 적으세요.',
     settings: [
-      { key: 'goal', label: '월 매출 목표(만원)', type: 'number', default: 1000 },
+      { key: 'goal', label: '월 매출 목표(만원)', type: 'number', default: 0 },
       { key: 'unit', label: '단위 이름', type: 'text', default: '만원' }
     ],
     defaults: function () {
-      var m = new Date().getMonth(), rows = [];
-      var sample = [720, 810, 760, 905, 980, 870, 1040, 1120, 990, 1060, 1180, 1210];
-      for (var i = 5; i >= 0; i--) { var mm = (m - i + 12) % 12; rows.push({ m: mm + 1, v: sample[mm] }); }
-      return { rows: rows, customers: 42, newCustomers: 7 };
+      var g = Dashboard.seoulParts(new Date());
+      var m = Number(g.month) - 1, rows = [];
+      for (var i = 5; i >= 0; i--) { var mm = (m - i + 12) % 12; rows.push({ m: mm + 1, v: 0 }); }
+      return { rows: rows, customers: 0, newCustomers: 0 };
     },
     metric: function (ctx) {
       var r = ctx.data.rows, last = r[r.length - 1], goal = Number(ctx.settings.goal) || 0;
@@ -35,7 +35,7 @@
         '<p class="small ' + (ok ? 'check-ok' : 'check-bad') + '">' + (ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 최근 ' + r.length + '개월 합 ' + f(total1) + h(u) + ' = 앞쪽 ' + half + '개월 + 뒤쪽 ' + (r.length - half) + '개월 합 ' + f(total2) + h(u) + '</p>' +
         '<div class="hours" style="grid-template-columns:repeat(2,1fr);margin-top:8px"><div>고객 수 (예시)<b>' + d.customers + '명</b></div><div>신규 (예시)<b>' + d.newCustomers + '명</b></div></div>' +
         '<details class="fold"><summary>숫자 고치기</summary><form class="stack" data-edit>' + r.map(function (x, i) { return '<label class="small field" style="align-items:center"><span style="width:44px">' + x.m + '월</span><input type="number" name="v' + i + '" value="' + x.v + '" min="0" step="1" style="flex:1"></label>'; }).join('') + '<label class="small field" style="align-items:center"><span style="width:44px">고객</span><input type="number" name="c" value="' + d.customers + '" min="0"><input type="number" name="n" value="' + d.newCustomers + '" min="0" aria-label="신규 고객"></label><div><button class="btn primary small">저장</button></div></form></details>' +
-        '<p class="data-note">예시 숫자예요. 실제 매출 자료는 공개 사이트에 올리지 마세요. 이 화면의 숫자는 내 브라우저에만 저장돼요.</p>';
+        '<p class="data-note">처음 숫자는 0이에요. 아직 적지 않은 예시 값이고, 실제 매출이 아니에요. 숫자 고치기에서 내 숫자를 채우면 이 브라우저에만 저장돼요. 공개 사이트에는 올리지 마세요.</p>';
       el.querySelector('[data-edit]').addEventListener('submit', function (e) {
         e.preventDefault(); e.stopPropagation(); var fm = e.target;
         d.rows.forEach(function (x, i) { var v = Number(fm.elements.namedItem('v' + i).value); if (isFinite(v) && v >= 0) x.v = Math.round(v); });

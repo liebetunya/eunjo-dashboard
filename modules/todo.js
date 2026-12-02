@@ -8,10 +8,10 @@
     description: '오늘 할 일을 적고 끝나면 체크해요. 남은 일만 골라 볼 수 있어요.',
     defaults: function () {
       return { filter: 'all', items: [
-        { id: 1, text: '레퍼런스 대시보드 열어 보기 (예시)', done: true, important: false },
-        { id: 2, text: '내 숫자 3개 넣고 합계 검산하기 (예시)', done: false, important: true },
-        { id: 3, text: '구글 캘린더 삽입 주소 붙여 넣기 (예시)', done: false, important: false },
-        { id: 4, text: '모듈 하나 새로 만들어 보기 (예시)', done: false, important: false }
+        { id: 1, text: '생활의기준 블로그 글감 적기 (예시)', done: false, important: true },
+        { id: 2, text: '생활의기준 쇼츠 한 편 (예시)', done: false, important: false },
+        { id: 3, text: '『부자아빠의 비즈니스 스쿨』 읽기 (예시)', done: false, important: false },
+        { id: 4, text: '감사일기 세 줄 쓰기 (예시)', done: false, important: false }
       ] };
     },
     metric: function (ctx) {

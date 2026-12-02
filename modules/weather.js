@@ -1,8 +1,10 @@
 /* 날씨 — Open-Meteo(무료, API 키 없음)로 지금 날씨 · 8시간 예보 · 3일 예보 · 미세먼지를 보여 줘요.
- * 기본 지역: 화성 동탄. 지역을 바꾸려면 config.js 의 settings.place 를 바꾸거나, 카드의 ⚙ 설정에서 고르세요.
+ * 기본 지역: 평택 동삭동. 지역을 바꾸려면 config.js 의 settings.place 를 바꾸거나, 카드의 ⚙ 설정에서 고르세요.
+ * 동삭동 좌표는 동네 중심(위도 37.0152, 경도 127.0999)이에요. 번지 주소는 적지 않아요.
  * 지역을 더 추가하려면 아래 PLACES 목록에 한 줄 더 적으면 돼요 (위도 lat, 경도 lon). */
 (function () {
   var PLACES = [
+    { value: 'dongsak', label: '평택 동삭동', lat: 37.0152, lon: 127.0999 },
     { value: 'dongtan', label: '화성 동탄', lat: 37.2005, lon: 127.0727 },
     { value: 'seoul', label: '서울', lat: 37.5665, lon: 126.978 },
     { value: 'suwon', label: '수원', lat: 37.2636, lon: 127.0286 },
@@ -44,9 +46,9 @@
     title: '날씨',
     icon: 'sun',
     size: 'full',
-    description: '지금 기온 · 8시간 예보 · 3일 예보 · 미세먼지 (Open-Meteo, 키 없이 무료). 기본 동탄.',
-    settings: [{ key: 'place', label: '지역', type: 'select', default: 'dongtan', options: PLACES }],
-    metric: function (ctx) { var c = cache[ctx.settings.place || 'dongtan']; return c ? { label: '현재 기온', value: Math.round(c.j.current.temperature_2m) + '°', note: (PLACES.find(function (p) { return p.value === (ctx.settings.place || 'dongtan'); }) || PLACES[0]).label + ' · ' + code(c.j.current.weather_code)[1] } : null; },
+    description: '지금 기온 · 8시간 예보 · 3일 예보 · 미세먼지 (Open-Meteo, 키 없이 무료). 기본 평택 동삭동. 한국 시간.',
+    settings: [{ key: 'place', label: '지역', type: 'select', default: 'dongsak', options: PLACES }],
+    metric: function (ctx) { var c = cache[ctx.settings.place || 'dongsak']; return c ? { label: '현재 기온', value: Math.round(c.j.current.temperature_2m) + '°', note: (PLACES.find(function (p) { return p.value === (ctx.settings.place || 'dongsak'); }) || PLACES[0]).label + ' · ' + code(c.j.current.weather_code)[1] } : null; },
     render: function (el, ctx) {
       var h = ctx.h, p = PLACES.find(function (x) { return x.value === ctx.settings.place; }) || PLACES[0];
       el.innerHTML = '<p class="muted small">' + h(p.label) + ' 날씨를 불러오고 있어요…</p>';

@@ -1,7 +1,8 @@
 /*
- * 나의 대시보드 레퍼런스 — 엔진(core)
+ * 은조님 대시보드 — 엔진(core)
  * 하는 일: ① 모듈 등록(registerModule) ② 화면 배치·순서 ③ 브라우저 저장(localStorage) ④ JSON 내보내기·가져오기
  * 모듈 파일은 modules/ 폴더에 있고, 각 파일이 Dashboard.registerModule({...}) 를 한 번 부릅니다.
+ * 날짜·시각은 한국 시간(Asia/Seoul), 24시간제예요.
  */
 (function () {
   'use strict';
@@ -18,7 +19,27 @@
   function clone(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
   function uid(type) { return type + '-' + Math.random().toString(36).slice(2, 8); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function today(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  var DOW_KO = { Sun: '일', Mon: '월', Tue: '화', Wed: '수', Thu: '목', Fri: '금', Sat: '토' };
+  var DOW_I = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  function seoulParts(d) {
+    var parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      weekday: 'short', hourCycle: 'h23'
+    }).formatToParts(d || new Date());
+    var g = { year: '0000', month: '01', day: '01', hour: '00', minute: '00', second: '00', weekday: 'Sun' };
+    parts.forEach(function (p) { if (Object.prototype.hasOwnProperty.call(g, p.type)) g[p.type] = p.value; });
+    if (g.hour === '24') g.hour = '00';
+    return g;
+  }
+  function today(d) { var g = seoulParts(d || new Date()); return g.year + '-' + g.month + '-' + g.day; }
+  function nowHM() { var g = seoulParts(new Date()); return g.hour + ':' + g.minute; }
+  function addDays(n) {
+    var g = seoulParts(new Date());
+    var t = Date.parse(g.year + '-' + g.month + '-' + g.day + 'T12:00:00+09:00') + (Number(n) || 0) * 864e5;
+    return today(new Date(t));
+  }
   function safeUrl(u) { try { var x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } }
   function won(n) { return (Number(n) || 0).toLocaleString('ko-KR') + '원'; }
   var ICONS = {
@@ -71,7 +92,7 @@
   /* ---------- 저장 ---------- */
   // config.js 의 modules 목록(on: true 인 것만, 적힌 순서대로)이 처음 화면이에요.
   function defaultState() {
-    var prof = CFG.profile || { name: '빌더', role: '나의 대시보드' };
+    var prof = CFG.profile || { name: '은조', role: '생활의기준' };
     var s = { version: 1, configVersion: CFG.version || 1, layout: [], data: {}, settings: {}, profile: { name: prof.name, role: prof.role } };
     (CFG.modules || []).forEach(function (m) {
       if (m.on === false || !registry[m.id]) return;
@@ -85,7 +106,7 @@
     return defaultState();
   }
   function normalize(s) {
-    s.data = s.data || {}; s.settings = s.settings || {}; s.profile = s.profile || { name: '빌더', role: 'AI빌더스랩 수강생' };
+    s.data = s.data || {}; s.settings = s.settings || {}; s.profile = s.profile || { name: '은조', role: '생활의기준' };
     s.layout = s.layout.filter(function (it) { return it && it.uid && it.type; });
     return s;
   }
@@ -136,7 +157,7 @@
     });
     return links;
   }
-  function brandHtml() { return '<a class="brand" href="#/home" aria-label="' + h(CFG.siteName || '나의 대시보드') + ' 홈"><span class="brand-mark">' + icon('grid') + '</span><span class="brand-name">' + h(CFG.siteName || '나의 대시보드') + '<small>' + h(CFG.tagline || '모듈형 레퍼런스') + '</small></span></a>'; }
+  function brandHtml() { return '<a class="brand" href="#/home" aria-label="' + h(CFG.siteName || '은조님 대시보드') + ' 홈"><span class="brand-mark">' + icon('grid') + '</span><span class="brand-name">' + h(CFG.siteName || '은조님 대시보드') + '<small>' + h(CFG.tagline || '생활의기준') + '</small></span></a>'; }
 
 
   /* ---------- 상단 '다음 일정' (캘린더 모듈의 일정 · 1분마다 갱신) ---------- */
@@ -153,7 +174,7 @@
   }
   function eventKey(e) { return e.date + 'T' + (e.time && /^\d{2}:\d{2}$/.test(e.time) ? e.time : '23:59'); }
   function nextEvent() {
-    var n = new Date(), cur = today() + 'T' + pad(n.getHours()) + ':' + pad(n.getMinutes());
+    var cur = today() + 'T' + nowHM();
     return collectCalendarEvents().filter(function (e) { return eventKey(e) >= cur; })
       .sort(function (a, b) { return eventKey(a) < eventKey(b) ? -1 : 1; })[0] || null;
   }
@@ -250,17 +271,17 @@
   function renderMetrics() { var el = document.querySelector('.metric-strip'); if (el) el.innerHTML = metricsHtml(); }
 
   function homeHtml() {
-    var now = new Date(), days = ['일', '월', '화', '수', '목', '금', '토'];
+    var g = seoulParts(new Date());
     var items = state.layout.filter(function (i) { return registry[i.type]; });
     return '<div class="metric-strip">' + metricsHtml() + '</div>' +
       (CFG.intro ? '<div class="intro">' + CFG.intro + '</div>' : '') +
-      '<div class="heading"><div><h1>오늘의 대시보드</h1><p>' + (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + days[now.getDay()] + '요일 · 모듈 ' + items.length + '개 · 이 브라우저에 저장돼요</p></div>' +
+      '<div class="heading"><div><h1>오늘의 대시보드</h1><p>' + Number(g.month) + '월 ' + Number(g.day) + '일 ' + (DOW_KO[g.weekday] || '') + '요일 · 모듈 ' + items.length + '개 · 한국 시간 · 이 브라우저에 저장돼요</p></div>' +
       '<div class="heading-actions"><button class="btn ' + (editing ? 'on' : '') + '" data-action="edit">' + icon('edit') + (editing ? '편집 끝내기' : '배치 편집') + '</button><button class="btn primary" data-action="picker">' + icon('plus') + '모듈 추가</button></div></div>' +
       (editing ? '<p class="data-note" style="margin:-4px 0 12px">카드를 끌어서 옮기거나 ↑ ↓ 버튼으로 순서를 바꾸세요. ⤢ 는 반 칸/한 줄 전체, 🗑 는 빼기예요.</p>' : '') +
       (items.length ? '<div class="grid ' + (editing ? 'editing' : '') + '">' + items.map(function (i) { return cardHtml(i, false); }).join('') + '</div>' : '<div class="empty">아직 모듈이 없어요. <button class="btn primary small" data-action="picker">모듈 추가</button></div>') +
       footerHtml();
   }
-  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '나의 대시보드') + ' · AI빌더스랩 수강생 참고용 레퍼런스 · 화면의 숫자와 일정은 모두 예시예요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간 기준</span></footer>'; }
+  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '은조님 대시보드') + ' · 처음 보이는 일정과 숫자는 예시예요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간(Asia/Seoul) · 24시간</span></footer>'; }
 
   function settingsHtml() {
     var p = state.profile;
@@ -379,7 +400,7 @@
     var f = e.target.closest('form[data-form]'); if (!f) return;
     e.preventDefault();
     var fd = new FormData(f), obj = {}; fd.forEach(function (v, k) { obj[k] = typeof v === 'string' ? v.trim() : v; });
-    if (f.dataset.form === 'profile') { state.profile = { name: obj.name || '빌더', role: obj.role || '' }; persist(); render(); toast('프로필을 저장했어요'); }
+    if (f.dataset.form === 'profile') { state.profile = { name: obj.name || '은조', role: obj.role || '' }; persist(); render(); toast('프로필을 저장했어요'); }
     else if (f.dataset.form === 'settings') { var u = f.dataset.uid, cur = state.settings[u] || {}; Object.keys(obj).forEach(function (k) { cur[k] = obj[k]; }); state.settings[u] = cur; persist(); document.getElementById('modal').close(); render(); toast('설정을 저장했어요'); }
   }
   function exportJson() {
@@ -407,5 +428,5 @@
     setInterval(renderNextBar, 60 * 1000);
   }
 
-  window.Dashboard = { registerModule: registerModule, start: start, h: h, icon: icon, toast: toast, today: today, _state: function () { return state; } };
+  window.Dashboard = { registerModule: registerModule, start: start, h: h, icon: icon, toast: toast, today: today, nowHM: nowHM, addDays: addDays, seoulParts: seoulParts, seoulDow: function () { return DOW_I[seoulParts(new Date()).weekday] || 0; }, _state: function () { return state; } };
 })();

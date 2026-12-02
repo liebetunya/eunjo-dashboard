@@ -1,7 +1,7 @@
 /* 프로젝트 진행상황 — 프로젝트마다 마일스톤(단계)을 적고 체크하면 진행률 막대와 D-day가 바뀌어요. */
 (function () {
   function dday(due, today) { if (!due) return ''; var n = Math.round((new Date(due) - new Date(today)) / 864e5); return n === 0 ? 'D-day' : n > 0 ? 'D-' + n : 'D+' + (-n); }
-  function plus(days) { var d = new Date(); d.setDate(d.getDate() + days); return Dashboard.today(d); }
+  function plus(days) { return Dashboard.addDays(days); }
   Dashboard.registerModule({
     id: 'projects',
     title: '프로젝트 진행상황',
@@ -10,16 +10,19 @@
     description: '프로젝트별 마일스톤과 마감일을 적고, 진행률을 막대로 봐요.',
     defaults: function () {
       return { projects: [
-        { id: 1, name: '나의 대시보드 만들기 (예시)', due: plus(14), open: true, ms: [
-          { id: 11, title: '예시 템플릿 열어 보기', due: plus(-3), done: true },
-          { id: 12, title: '내 루틴·할 일로 바꾸기', due: plus(2), done: true },
-          { id: 13, title: '새 모듈 하나 만들기', due: plus(7), done: false },
-          { id: 14, title: '내 서버(주소)에 올리기', due: plus(14), done: false }
+        { id: 1, name: '생활의기준 블로그 (예시)', due: plus(30), open: true, ms: [
+          { id: 11, title: '이번 주 글감 정하기 (예시)', due: plus(3), done: false },
+          { id: 12, title: '초안 쓰기 (예시)', due: plus(10), done: false },
+          { id: 13, title: '발행하기 (예시)', due: plus(14), done: false }
         ] },
-        { id: 2, name: '블로그 주 2회 발행 (예시)', due: plus(30), open: false, ms: [
-          { id: 21, title: '주제 10개 뽑기', due: plus(3), done: true },
-          { id: 22, title: '초안 4개', due: plus(12), done: false },
-          { id: 23, title: '발행 일정 캘린더에 넣기', due: plus(15), done: false }
+        { id: 2, name: '나의기도 이쪼쪼 (예시)', due: plus(21), open: false, ms: [
+          { id: 21, title: '오늘 한 줄 남기기 (예시)', due: plus(1), done: false },
+          { id: 22, title: '이번 주 기록 모으기 (예시)', due: plus(7), done: false }
+        ] },
+        { id: 3, name: '생활의기준 쇼츠 (예시)', due: plus(14), open: false, ms: [
+          { id: 31, title: '주제 하나 정하기 (예시)', due: plus(2), done: false },
+          { id: 32, title: '촬영·편집 (예시)', due: plus(7), done: false },
+          { id: 33, title: '올리기 (예시)', due: plus(9), done: false }
         ] }
       ] };
     },

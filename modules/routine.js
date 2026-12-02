@@ -3,9 +3,9 @@
  *   요일별 루틴(평일/주말) · 완료 수 n / 전체 · '다음:' 안내 · 전체 루틴 펼치기 · 체크는 날짜별로 이 브라우저에 저장 */
 (function () {
   var DAY = ['일', '월', '화', '수', '목', '금', '토'];
-  function setFor(d) { var w = new Date().getDay(); return (w === 0 || w === 6) ? 'weekend' : 'weekday'; }
+  function setFor() { var w = Dashboard.seoulDow(); return (w === 0 || w === 6) ? 'weekend' : 'weekday'; }
   function hours(m) { return m >= 60 ? (Math.round(m / 6) / 10) + '시간' : m + '분'; }
-  function nowHM() { var n = new Date(); return ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
+  function nowHM() { return Dashboard.nowHM(); }
 
   Dashboard.registerModule({
     id: 'routine',
@@ -18,20 +18,18 @@
         templates: {
           weekday: [
             ['07:00', '일어나서 물 한 잔 · 스트레칭 (예시)', 15],
-            ['08:30', '오늘 할 일 3개 고르기 · 캘린더 확인', 15],
-            ['09:00', '집중 작업 1 (가장 중요한 일)', 120],
-            ['12:00', '점심 · 산책', 60],
-            ['13:00', '메일·메시지 한 번에 답하기', 30],
-            ['13:30', '집중 작업 2', 90],
-            ['15:00', 'AI로 반복 업무 하나 자동화해 보기', 60],
-            ['17:30', '오늘 숫자 기록 · 검산 (지출·업무 숫자)', 20],
-            ['21:30', '내일 준비 · 하루 한 줄 회고', 15]
+            ['08:00', '감사일기 세 줄 (예시)', 10],
+            ['09:00', '생활의기준 글 또는 쇼츠 (예시)', 120],
+            ['12:00', '점심 · 산책 (예시)', 60],
+            ['14:00', '나의기도 이쪼쪼 기록 (예시)', 30],
+            ['15:30', '콘텐츠 초안 다듬기 (예시)', 90],
+            ['21:30', '내일 준비 · 하루 돌아보기 (예시)', 15]
           ],
           weekend: [
-            ['09:00', '늦잠 OK · 아침 산책', 30],
-            ['10:00', '이번 주 돌아보기 · 다음 주 목표', 30],
-            ['14:00', '만들고 싶은 것 1시간 (사이드 프로젝트)', 60],
-            ['20:00', '다음 주 캘린더 정리', 20]
+            ['09:00', '느긋한 아침 · 산책 (예시)', 30],
+            ['10:30', '『부자아빠의 비즈니스 스쿨』 읽기 (예시)', 40],
+            ['14:00', '쇼츠 아이디어 정리 (예시)', 60],
+            ['20:00', '다음 주 캘린더 정리 (예시)', 20]
           ]
         },
         checks: {}, editing: false, editSet: 'weekday'
@@ -50,7 +48,7 @@
       var count = items.filter(function (_, i) { return done[i]; }).length, mins = items.reduce(function (a, x) { return a + (Number(x[2]) || 0); }, 0);
       var next = items.find(function (_, i) { return !done[i]; }), now = nowHM();
       var curIdx = -1; items.forEach(function (x, i) { if (x[0] <= now) curIdx = i; });
-      el.innerHTML = '<div class="routine-head"><div><p>' + DAY[new Date().getDay()] + '요일 · ' + (set === 'weekday' ? '평일 루틴' : '주말 루틴') + ' · 약 ' + hours(mins) + '</p></div><strong class="routine-count" aria-live="polite">' + count + ' / ' + items.length + '</strong></div>' +
+      el.innerHTML = '<div class="routine-head"><div><p>' + DAY[Dashboard.seoulDow()] + '요일 · ' + (set === 'weekday' ? '평일 루틴' : '주말 루틴') + ' · 약 ' + hours(mins) + '</p></div><strong class="routine-count" aria-live="polite">' + count + ' / ' + items.length + '</strong></div>' +
         '<div class="progress" style="margin-top:8px"><i style="width:' + (items.length ? count / items.length * 100 : 0) + '%"></i></div>' +
         '<p class="routine-next">다음: <strong>' + h(next ? next[0] + ' ' + next[1] : '오늘 루틴 완료 🎉') + '</strong></p>' +
         '<details class="fold" ' + (d.open !== false ? 'open' : '') + ' data-fold><summary>전체 루틴 펼치기</summary><ol class="routine-list">' +

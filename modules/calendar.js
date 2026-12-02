@@ -48,7 +48,7 @@
     return out;
   }
 
-  function plus(n) { var d = new Date(); d.setDate(d.getDate() + n); return Dashboard.today(d); }
+  function plus(n) { return Dashboard.addDays(n); }
   function allEvents(d, today) {
     var out = [];
     (d.events || []).forEach(function (e) { out.push({ id: e.id, date: e.date || today, time: e.time || '', title: e.title, src: 'manual' }); });
@@ -82,24 +82,24 @@
     ],
     defaults: function () {
       return { ics: [], events: [
-        { id: 1, date: plus(0), time: '10:00', title: '팀 주간 회의 (예시)' },
-        { id: 2, date: plus(0), time: '14:00', title: '수강생 미팅 (예시)' },
-        { id: 3, date: plus(0), time: '19:00', title: '운동 30분 (예시)' },
+        { id: 1, date: plus(0), time: '10:00', title: '생활의기준 글쓰기 (예시)' },
+        { id: 2, date: plus(0), time: '14:00', title: '쇼츠 촬영 (예시)' },
+        { id: 3, date: plus(0), time: '21:00', title: '감사일기 (예시)' },
         { id: 4, date: plus(1), time: '09:30', title: '주간 계획 정리 (예시)' },
-        { id: 5, date: plus(3), time: '15:00', title: '견적서 발송 (예시)' }
+        { id: 5, date: plus(3), time: '15:00', title: '콘텐츠 일정 점검 (예시)' }
       ] };
     },
     metric: function (ctx) {
-      var today = ctx.today(), ev = allEvents(ctx.data, today), now = new Date();
-      var cur = today + 'T' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+      var today = ctx.today(), ev = allEvents(ctx.data, today);
+      var cur = today + 'T' + Dashboard.nowHM();
       var todayN = ev.filter(function (e) { return e.date === today; }).length;
       var next = ev.filter(function (e) { return (e.date + 'T' + (e.time || '23:59')) >= cur; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; })[0];
       return { label: '오늘 일정', value: todayN, unit: '개', note: next ? '다음 ' + (next.date === today ? next.time || '종일' : next.date.slice(5).replace('-', '/') + ' ' + (next.time || '')) + ' ' + next.title : '남은 일정 없음' };
     },
     render: function (el, ctx) {
       var h = ctx.h, d = ctx.data, today = ctx.today(), src = toEmbed(ctx.settings.embed);
-      var now = new Date();
-      if (!viewYM) viewYM = { y: now.getFullYear(), m: now.getMonth() };
+      var seoulNow = Dashboard.seoulParts(new Date());
+      if (!viewYM) viewYM = { y: Number(seoulNow.year), m: Number(seoulNow.month) - 1 };
       var cells = monthCells(viewYM.y, viewYM.m), evs = allEvents(d, today);
       var byDay = {}; evs.forEach(function (e) { (byDay[e.date] = byDay[e.date] || []).push(e); });
       Object.keys(byDay).forEach(function (k) { byDay[k].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }); });
@@ -128,7 +128,7 @@
         '<p class="data-note">파란 동그라미는 오늘, 점은 그 날의 일정이에요. 날짜를 누르면 아래에 일정을 추가할 수 있어요. 화면 위쪽의 <b>다음 일정</b>은 이 달력의 가장 가까운 일정을 보여 줘요.</p>' +
 
         '<h3 class="cal-h">일정 추가</h3>' +
-        '<form class="field" data-add><input type="date" name="date" value="' + today + '" aria-label="날짜"><input type="time" name="time" value="09:00" style="max-width:120px" aria-label="시간"><input type="text" name="title" maxlength="80" placeholder="일정 이름 (예: 수강생 미팅)" aria-label="일정 이름"><button class="btn small primary">추가</button></form>' +
+        '<form class="field" data-add><input type="date" name="date" value="' + today + '" aria-label="날짜"><input type="time" name="time" value="09:00" style="max-width:120px" aria-label="시간"><input type="text" name="title" maxlength="80" placeholder="일정 이름 (예: 쇼츠 촬영)" aria-label="일정 이름"><button class="btn small primary">추가</button></form>' +
         (function () {
           var todayList = evs.filter(function (e) { return e.date === today && e.src === 'manual'; }).sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
           return '<h3 class="cal-h">오늘 일정 <span class="chip gray">직접 적는 목록</span></h3>' +
@@ -148,7 +148,7 @@
 
       el.querySelector('[data-cal="prev"]').addEventListener('click', function () { viewYM.m--; if (viewYM.m < 0) { viewYM.m = 11; viewYM.y--; } ctx.rerender(); });
       el.querySelector('[data-cal="next"]').addEventListener('click', function () { viewYM.m++; if (viewYM.m > 11) { viewYM.m = 0; viewYM.y++; } ctx.rerender(); });
-      el.querySelector('[data-cal="today"]').addEventListener('click', function () { viewYM = { y: now.getFullYear(), m: now.getMonth() }; ctx.rerender(); });
+      el.querySelector('[data-cal="today"]').addEventListener('click', function () { var g = Dashboard.seoulParts(new Date()); viewYM = { y: Number(g.year), m: Number(g.month) - 1 }; ctx.rerender(); });
       el.querySelectorAll('.cal-day[data-day]').forEach(function (dayEl) {
         dayEl.addEventListener('click', function () {
           var inp = el.querySelector('[data-add] [name=date]'); if (inp) { inp.value = dayEl.dataset.day; inp.focus(); }

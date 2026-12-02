@@ -8,13 +8,13 @@
     description: '자주 가는 사이트를 타일로 모아 둬요.',
     defaults: { links: [
       { name: '네이버', url: 'https://www.naver.com/' },
+      { name: '유튜브', url: 'https://www.youtube.com/' },
       { name: '구글 캘린더', url: 'https://calendar.google.com/' },
       { name: '구글 드라이브', url: 'https://drive.google.com/' },
+      { name: '연합뉴스', url: 'https://www.yna.co.kr/' },
+      { name: '한국경제', url: 'https://www.hankyung.com/' },
       { name: '홈택스', url: 'https://www.hometax.go.kr/' },
-      { name: '정부24', url: 'https://www.gov.kr/' },
-      { name: '유튜브', url: 'https://www.youtube.com/' },
-      { name: 'AI빌더스랩', url: 'https://aibuilderslab.kr/' },
-      { name: 'GitHub', url: 'https://github.com/' }
+      { name: '정부24', url: 'https://www.gov.kr/' }
     ] },
     render: function (el, ctx) {
       var h = ctx.h, d = ctx.data, edit = !!d.edit;

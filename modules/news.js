@@ -28,7 +28,11 @@
     if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 1440) return Math.floor(m / 60) + '시간 전';
     var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate();
   }
-  function stamp(iso) { var d = new Date(iso); return isNaN(d) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function stamp(iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    var g = Dashboard.seoulParts(d);
+    return Number(g.month) + '/' + Number(g.day) + ' ' + g.hour + ':' + g.minute;
+  }
 
   Dashboard.registerModule({
     id: 'news',
