@@ -390,116 +390,160 @@
     return !!(el && el.checked);
   }
 
+  var AVATAR_BG = ['#EAF3FF', '#E6F4EE', '#FFF4E0', '#F3E8FD', '#FDEDEC'];
+  var AVATAR_FG = ['#0F62D6', '#0E7A54', '#A86400', '#7134A5', '#B42318'];
+  function avatarStyle(name) {
+    var n = 0, i;
+    for (i = 0; i < name.length; i++) n = (n + name.charCodeAt(i)) % AVATAR_BG.length;
+    return 'background:' + AVATAR_BG[n] + ';color:' + AVATAR_FG[n];
+  }
+  function peopleBoards(d) {
+    d = ensure(d);
+    var map = {}, list = [];
+    function touch(r) {
+      var key = clean(r.person) || showName(r) || ('row-' + (r.id || list.length));
+      if (!map[key]) {
+        map[key] = { key: key, name: showName(r), rows: [], amount: 0, pv: 0, next: null, consumer: '' };
+        list.push(map[key]);
+      }
+      return map[key];
+    }
+    function pushRow(kind, r) {
+      var g = touch(r);
+      g.rows.push({ kind: kind, row: r });
+      g.amount += Math.max(0, money(r.amount));
+      g.pv += Math.max(0, money(r.pv));
+      if (differs(r) && !g.consumer) g.consumer = maskPerson(r.actualConsumer);
+      if (kind !== 'sop') return;
+      var b = nextSop(r);
+      if (!b || b.done || !b.month) return;
+      var cur = g.next;
+      if (!cur || b.month < cur.month || (b.month === cur.month && b.cycle < cur.cycle)) {
+        g.next = { month: b.month, cycle: b.cycle, text: b.text, product: r.product || '' };
+      }
+    }
+    (d.sop || []).forEach(function (r) { pushRow('sop', r); });
+    (d.jangso || []).forEach(function (r) { pushRow('jangso', r); });
+    (d.other || []).forEach(function (r) { pushRow('other', r); });
+    list.sort(function (a, b) {
+      var am = a.next ? a.next.month : '9999-99', bm = b.next ? b.next.month : '9999-99';
+      if (am !== bm) return am < bm ? -1 : 1;
+      var ac = a.next ? a.next.cycle : 999, bc = b.next ? b.next.cycle : 999;
+      if (ac !== bc) return ac - bc;
+      if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+      return 0;
+    });
+    return list;
+  }
+  function facePrice(g) {
+    if (g.amount > 0) return fmt(g.amount) + '원';
+    if (g.pv > 0) return 'PV ' + fmt(g.pv);
+    return '—';
+  }
+  function faceNext(g) {
+    if (g.next) return ymLabel(g.next.month) + ' · ' + g.next.cycle + '회차 ' + g.next.text;
+    var aclix = 0, jang = 0, i;
+    for (i = 0; i < g.rows.length; i++) {
+      if (g.rows[i].kind !== 'jangso') continue;
+      jang++;
+      var info = aclixInfo(g.rows[i].row);
+      if (info.amount > aclix) aclix = info.amount;
+    }
+    if (jang) return '장스오 · A Cliks ' + (aclix ? fmt(aclix) + '원' : '안내 없음');
+    return '자동결제 외 구매';
+  }
+  function groupEditing(g) {
+    for (var i = 0; i < g.rows.length; i++) if (ui.edit === g.rows[i].kind + ':' + g.rows[i].row.id) return true;
+    return false;
+  }
+
   function viewHtml(d, h) {
     d = ensure(d);
     var s = summarize(d);
     var report = audit(d);
     var map = nameMap(d);
-    var benefits = upcoming(d);
+    var people = peopleBoards(d);
     var goal = s.goal, group = s.groupPv;
     var pct = pctText(group, goal);
     var bar = goal ? Math.max(0, Math.min(100, group / goal * 100)) : 0;
     var asOf = koDay(d.homepage.asOf);
     var month = ymLabel(d.month);
     var empty = isEmptyData(d);
+    var tools = '<div class="pv-actions"><label class="btn small primary">JSON 가져오기<input type="file" accept="application/json,.json" data-pv-file hidden></label><button type="button" class="btn small" data-pv="export">이 카드 JSON 내보내기</button></div>';
     var html = '';
-    html += '<div class="pv-actions"><label class="btn small primary">JSON 가져오기<input type="file" accept="application/json,.json" data-pv-file hidden></label><button type="button" class="btn small" data-pv="export">이 카드 JSON 내보내기</button></div>';
-    html += '<p class="data-note">' + (empty
-      ? '위 「JSON 가져오기」로 이번 달 파일을 고르면 목표·그룹 PV·회차가 채워져요. 가져온 뒤 화면에서 고치고 저장하면 이 브라우저에만 남고, 설정·백업 내보내기에도 같이 들어가요.'
-      : '숫자를 고친 뒤 저장하면 이 브라우저에만 남아요. 다른 기기는 설정·백업의 JSON, 또는 이 카드 내보내기 파일을 가져오세요.') + '</p>';
-    html += '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div><div class="small muted">' + h(month || '이번 달') + ' 그룹 PV' + (asOf ? ' · ' + h(asOf) + ' 기준' : '') + '</div><div class="metric-value">' + fmt(group) + '<small>PV</small></div></div>';
-    html += '<div class="small">' + (goal ? '목표 <b>' + fmt(goal) + '</b> PV 대비 <b>' + h(pct) + '</b><br>지금 목표까지 <b>' + fmt(s.gapNow) + '</b> PV' : '목표를 적으면 대비가 나와요.') + '</div></div>';
+    html += '<div class="pv-sum" aria-label="이번 달 PV 요약"><div><span>지금 그룹</span><b>' + fmt(group) + '<small>PV</small></b></div>';
+    html += '<div><span>목표' + (pct ? ' ' + h(pct) : '') + '</span><b>' + (goal ? fmt(goal) : '—') + '</b></div>';
+    html += '<div><span>예상</span><b>' + fmt(s.expected) + '<small>PV</small></b></div></div>';
     if (goal) html += '<div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
-    html += '<div class="pv-kpis"><div>개인 PV<b>' + fmt(d.homepage.personalPv) + '</b></div><div>개인 BV<b>' + fmt(d.homepage.personalBv) + '</b></div><div>그룹 BV<b>' + fmt(d.homepage.groupBv) + '</b></div><div>기준일<b>' + h(asOf || '—') + '</b></div></div>';
-    if (clean(d.homepage.abo)) html += '<p class="small" style="margin-top:8px">계정 <b>' + h(maskPerson(d.homepage.abo)) + '</b></p>';
-    if (clean(d.homepage.note)) html += '<p class="data-note">' + h(maskFreeText(d.homepage.note, map)) + '</p>';
-
-    html += '<div class="pv-box"><div class="small muted">남은 스마트 오더·장스오가 예정대로 결제되면</div><div class="metric-value" style="font-size:26px">' + fmt(s.expected) + '<small>PV</small></div>';
-    html += '<div class="small">' + (goal ? '그때 목표까지 <b>' + fmt(s.gapExpected) + '</b> PV' : '아직 없는 자동결제 PV ' + fmt(s.pendingPv)) + '</div>';
-    html += '<p class="data-note">예상 그룹 PV는 오늘 그룹 PV에, 아직 점수에 없는 자동결제만 더한 값이에요. 이미 반영된 결제·기타 구매는 다시 더하지 않아요. 해지한 건은 빼요. 장스오 구성은 매달 바뀔 수 있어요.</p></div>';
-
-    html += '<h3 class="pv-h">다음 SOP 혜택</h3>';
-    html += '<p class="small muted">초이스Mini_VOL13 p.3 · 뉴트리라이트는 6회차 50% 제품 할인, 12·18·24회차 제품 무료 증정. 아티스트리는 6·12회차 제품 무료 증정. 회차와 시작월로 계산했고, 가까운 달부터예요. 혜택은 바뀔 수 있으니 한국암웨이 홈페이지를 확인하세요.</p>';
-    if (!benefits.length) html += '<p class="empty">스마트 오더를 넣으면 다음 혜택 월이 여기 나와요.</p>';
-    else {
-      var firstMonth = benefits[0].month;
-      benefits.forEach(function (b) {
-        html += '<div class="pv-row"><div class="pv-top"><span class="chip ' + (b.month === firstMonth ? 'green' : 'gray') + '">' + h(ymLabel(b.month)) + '</span><strong>' + h(b.name) + '</strong><span class="small">' + h(b.product) + '</span></div>';
-        html += '<div class="pv-meta">' + h(b.kind) + ' SOP · <b>' + b.cycle + '회차 ' + h(b.text) + '</b></div></div>';
-      });
+    html += '<p class="pv-sum-note">' + h((month ? month + ' · ' : '') + (asOf ? asOf + ' 기준' : '')) + (goal ? ' · 목표까지 ' + fmt(s.gapNow) + ' PV' : '목표를 적으면 대비가 나와요.') + (clean(d.homepage.abo) ? ' · ' + h(maskPerson(d.homepage.abo)) : '') + '</p>';
+    if (empty) {
+      html += tools;
+      html += '<p class="data-note">「JSON 가져오기」로 이번 달 파일을 고르면 사람 카드가 채워져요. 고친 내용은 이 브라우저에만 남고, 설정·백업 내보내기에도 같이 들어가요.</p>';
+      html += '<p class="empty">아직 이번 달 사람이 없어요.</p>';
+    } else {
+      html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h, map); }).join('') + '</div>';
+      html += '<p class="pv-sum-note">SOP 제품 혜택이 가까운 순이에요. 장스오만 있는 사람은 뒤쪽이에요. 장스오는 6개월 제품 혜택이 아니라 A Cliks Money이고, 구성은 매달 바뀔 수 있어요.</p>';
+      html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 예상 ' + fmt(s.expected) + ' = 그룹 ' + fmt(s.groupPv) + ' + 아직 없는 PV</p>';
     }
-
-    html += '<h3 class="pv-h">장스오 A Cliks Money</h3>';
-    html += '<p class="small muted">장스오는 제품 6개월 할인이 아니에요. 유지 기간별 A Cliks Money예요. 2~5회차 5,000원, 6~11회차 10,000원, 12~24회차 15,000원. 구성은 매달 바뀔 수 있어요.</p>';
-    if (!d.jangso.length) html += '<p class="empty">장스오가 없어요.</p>';
-    d.jangso.forEach(function (r) {
-      var a = aclixInfo(r);
-      html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong><span class="chip gray">' + (Number(r.cycle) || 0) + '회차</span></div><div class="pv-meta">';
-      if (a.amount) html += '지금 <b>' + fmt(a.amount) + '원</b>';
-      else html += h(a.label || '적립 없음');
-      if (a.from) html += ' · ' + a.from + '~' + a.to + '회차 구간';
-      if (a.nextCycle && a.nextMonth) html += ' · ' + a.nextCycle + '회차(' + h(ymLabel(a.nextMonth)) + ')부터 ' + fmt(a.nextAmount) + '원';
-      else if (a.amount && !a.nextCycle) html += ' · 이 구간 다음 안내는 없어요';
-      html += '</div></div>';
-    });
-
-    html += '<h3 class="pv-h">사람별 회차</h3>';
-    html += sectionHtml(d, h, map, 'sop', '스마트 오더 SOP');
-    html += sectionHtml(d, h, map, 'jangso', '장스오');
-    html += sectionHtml(d, h, map, 'other', '자동결제 외 구매');
+    html += '<details class="fold"' + (empty ? '' : '') + '><summary>가져오기·고치기</summary>';
+    if (!empty) html += tools + '<p class="data-note">숫자를 고친 뒤 저장하면 이 브라우저에만 남아요. 다른 기기는 설정·백업이나 이 카드 내보내기 파일로 옮기세요. 그 파일은 공개 저장소에 올리지 마세요.</p>';
+    html += '<p class="small muted">뉴트리라이트 SOP는 6회차 50% 제품 할인, 12·18·24회차 제품 무료 증정. 아티스트리는 6·12회차 제품 무료 증정. 회차와 시작월로 계산해요. 혜택은 바뀔 수 있으니 한국암웨이 홈페이지를 확인하세요. 장스오 A Cliks는 2~5회차 5,000원, 6~11회차 10,000원, 12~24회차 15,000원이에요.</p>';
+    html += giftHtml(d, h);
+    html += '<details class="fold"><summary>검산 자세히</summary>' + report.checks.map(function (c) {
+      return '<p class="small ' + (c.ok ? 'check-ok' : 'check-bad') + '">' + (c.ok ? '✓ ' : '✗ ') + h(c.text) + '</p>';
+    }).join('') + '<p class="data-note">줄 PV를 하나씩 더한 값과, 줄을 앞뒤로 나눠 다시 더한 값이 같은지 봐요. 홈페이지 그룹 PV·BV는 이미 점수에 반영된 줄의 합과 같아야 해요.</p></details>';
     if (d.cancelled.length) {
       html += '<h3 class="pv-h">이번 달 해지 · 예상에서 제외</h3>';
       d.cancelled.forEach(function (r) {
-        html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong><span class="small">' + h(r.product || '') + '</span><button type="button" class="btn small" data-pv="drop" data-kind="cancelled" data-id="' + h(r.id) + '">목록에서 지우기</button></div>';
-        html += '<div class="pv-meta">해지 당시 ' + (r.wasCycle || r.cycle || 0) + '회차' + (r.note ? ' · ' + h(maskFreeText(r.note, map)) : '') + '</div></div>';
+        html += '<div class="pv-line"><strong>' + h(showName(r)) + '</strong> ' + h(r.product || '') + ' · 해지 당시 ' + (r.wasCycle || r.cycle || 0) + '회차';
+        if (r.note) html += '<br>' + h(maskFreeText(r.note, map));
+        html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="drop" data-kind="cancelled" data-id="' + h(r.id) + '">목록에서 지우기</button></div></div>';
       });
     }
-
-    html += giftHtml(d, h);
-    html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 반영된 PV ' + fmt(s.countedPv) + (s.countedPv === s.groupPv ? ' = ' : ' ≠ ') + '그룹 PV ' + fmt(s.groupPv) + ' · 예상 ' + fmt(s.expected) + ' = 그룹 + 아직 없는 PV</p>';
-    html += '<details class="fold"><summary>검산 자세히</summary>' + report.checks.map(function (c) {
-      return '<p class="small ' + (c.ok ? 'check-ok' : 'check-bad') + '">' + (c.ok ? '✓ ' : '✗ ') + h(c.text) + '</p>';
-    }).join('') + '<p class="data-note">줄 PV를 하나씩 더한 값과, 줄을 앞뒤로 나눠 다시 더한 값이 같은지 봐요. 홈페이지 그룹 PV·BV는 이미 점수에 반영된 줄의 합과 같아야 해요. BV가 비어 있는 장스오는 그 합에서 빠져요.</p></details>';
-
     html += '<details class="fold"><summary>한 줄 추가</summary>' + formHtml(h, 'add', 'sop', {
       id: '', person: '', display: '', product: '', kind: '뉴트리라이트', cycle: '', started: d.month || '', payDay: '', status: '미결제', inScore: false, amount: '', pv: '', bv: '', actualConsumer: '', upline: '', note: ''
     }, true, map) + '</details>';
     html += '<details class="fold"><summary>목표·홈페이지 점수 고치기</summary>' + homeForm(d, h, map) + '</details>';
-    html += '<p class="data-note">고객 이름은 성을 두고 나머지는 초성만 보여요. 본인과, 본인이 들어간 계정 표기는 그대로예요. * 로만 적힌 이름은 풀네임을 모르므로 그대로 둬요. 새로 입력한 이름도 저장은 되지만 화면에는 같은 규칙으로 나와요. 실제 고객 파일은 공개 저장소에 올리지 마세요.</p>';
+    html += '<p class="data-note">고객 이름은 성을 두고 나머지는 초성만 보여요. 본인과, 본인이 들어간 계정 표기는 그대로예요. 새로 적어도 화면에는 같은 규칙으로 나와요.</p>';
+    html += '</details>';
     return html;
   }
 
-  function sectionHtml(d, h, map, kind, title) {
-    var list = d[kind] || [];
-    var html = '<h3 class="pv-h">' + h(title) + ' <span class="muted" style="font-weight:600">' + list.length + '</span></h3>';
-    if (!list.length) return html + '<p class="empty">아직 없어요.</p>';
-    list.forEach(function (r) {
-      if (ui.edit === kind + ':' + r.id) { html += formHtml(h, 'edit', kind, r, false, map); return; }
-      var benefit = kind === 'sop' ? nextSop(r) : null;
-      var ax = kind === 'jangso' ? aclixInfo(r) : null;
-      html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong>';
-      html += '<span class="small">' + h(r.product || (kind === 'jangso' ? '장스오' : kind === 'other' ? '기타 구매' : '')) + '</span>';
-      html += scored(r) ? '<span class="chip green">점수에 반영</span>' : '<span class="chip amber">아직 반영 전</span>';
-      if (differs(r)) html += '<span class="chip">실제 소비 ' + h(maskPerson(r.actualConsumer)) + '</span>';
-      html += '</div><div class="pv-meta">';
-      if (Number(r.cycle)) html += '<b>' + Number(r.cycle) + '회차</b> · ';
-      if (r.started) html += '시작 ' + h(r.started) + ' · ';
-      if (r.payDay) html += '결제일 ' + Number(r.payDay) + '일 · ';
-      if (r.status) html += h(r.status);
-      html += '</div><div class="pv-meta">';
-      if (r.amount) html += '금액 <b>' + fmt(r.amount) + '원</b> · ';
-      html += 'PV <b>' + fmt(r.pv) + '</b>';
-      html += ' · BV <b>' + (r.bv == null || r.bv === '' ? '—' : fmt(r.bv)) + '</b>';
-      if (ax && ax.amount) html += ' · A Cliks <b>' + fmt(ax.amount) + '원</b>';
-      html += '</div>';
-      if (benefit && benefit.month) html += '<div class="pv-meta">다음 혜택 <b>' + h(ymLabel(benefit.month)) + ' · ' + benefit.cycle + '회차 ' + h(benefit.text) + '</b></div>';
-      else if (benefit && benefit.done) html += '<div class="pv-meta">안내된 회차 혜택은 여기까지예요.</div>';
-      if (r.upline) html += '<div class="pv-meta">상위 ' + h(maskPerson(r.upline)) + '</div>';
-      if (r.note) html += '<div class="pv-meta">' + h(maskFreeText(r.note, map)) + '</div>';
-      html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="edit" data-kind="' + kind + '" data-id="' + h(r.id) + '">고치기</button>';
-      if (kind === 'sop' || kind === 'jangso') html += '<button type="button" class="btn small" data-pv="cancel" data-kind="' + kind + '" data-id="' + h(r.id) + '">이번 달 해지</button>';
-      html += '<button type="button" class="btn small danger" data-pv="drop" data-kind="' + kind + '" data-id="' + h(r.id) + '">빼기</button></div></div>';
-    });
+  function personCard(g, h, map) {
+    var open = groupEditing(g);
+    var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name) + '" aria-hidden="true">' + h(g.name) + '</div>';
+    html += '<h3 class="pv-card-name">' + h(g.name) + '</h3>';
+    html += '<p class="pv-card-price">' + h(facePrice(g)) + '</p>';
+    html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
+    if (g.consumer) html += '<p class="pv-card-next">실제 소비 ' + h(g.consumer) + '</p>';
+    html += '<details class="pv-more"' + (open ? ' open' : '') + '><summary>주문 ' + g.rows.length + '</summary>';
+    g.rows.forEach(function (item) { html += orderLine(item.kind, item.row, h, map); });
+    html += '</details></article>';
+    return html;
+  }
+
+  function orderLine(kind, r, h, map) {
+    if (ui.edit === kind + ':' + r.id) return formHtml(h, 'edit', kind, r, false, map);
+    var benefit = kind === 'sop' ? nextSop(r) : null;
+    var ax = kind === 'jangso' ? aclixInfo(r) : null;
+    var html = '<div class="pv-line"><strong>' + h(r.product || (kind === 'jangso' ? '장스오' : kind === 'other' ? '기타 구매' : '주문')) + '</strong>';
+    html += '<span>';
+    if (Number(r.cycle)) html += Number(r.cycle) + '회차 · ';
+    if (r.payDay) html += '결제일 ' + Number(r.payDay) + '일 · ';
+    if (r.status) html += h(r.status);
+    html += '</span>';
+    html += '<span>';
+    if (r.amount) html += fmt(r.amount) + '원 · ';
+    html += 'PV ' + fmt(r.pv);
+    html += ' · BV ' + (r.bv == null || r.bv === '' ? '—' : fmt(r.bv));
+    if (ax && ax.amount) html += ' · A Cliks ' + fmt(ax.amount) + '원';
+    html += '</span>';
+    if (benefit && benefit.month) html += '<span>' + h(ymLabel(benefit.month)) + ' · ' + benefit.cycle + '회차 ' + h(benefit.text) + '</span>';
+    if (differs(r)) html += '<span>실제 소비 ' + h(maskPerson(r.actualConsumer)) + '</span>';
+    if (r.note) html += '<span>' + h(maskFreeText(r.note, map)) + '</span>';
+    html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="edit" data-kind="' + kind + '" data-id="' + h(r.id) + '">고치기</button>';
+    if (kind === 'sop' || kind === 'jangso') html += '<button type="button" class="btn small" data-pv="cancel" data-kind="' + kind + '" data-id="' + h(r.id) + '">해지</button>';
+    html += '<button type="button" class="btn small danger" data-pv="drop" data-kind="' + kind + '" data-id="' + h(r.id) + '">빼기</button></div></div>';
     return html;
   }
 
@@ -760,7 +804,7 @@
   var api = {
     maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
     nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
-    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, ensure: ensure, SELF: SELF
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, ensure: ensure, SELF: SELF
   };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
 })();
