@@ -237,6 +237,28 @@
       color: knownTone(raw.color)
     };
   }
+  function groupsFrom(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (g) {
+      g = g || {};
+      var leader = clean(g.leader);
+      var display = clean(g.display);
+      if (!display || looksFull(display)) display = maskPerson(leader);
+      var members = [];
+      (Array.isArray(g.members) ? g.members : []).forEach(function (m) {
+        var name = clean(m);
+        if (name) members.push(name);
+      });
+      return { id: clean(g.id), leader: leader, display: display || maskPerson(leader), members: members };
+    });
+  }
+  function groupScreenName(g) {
+    var display = clean(g && g.display);
+    if (display && (isMaskedAlready(display) || display === SELF || display.indexOf(SELF) >= 0)) return display;
+    var leader = clean(g && g.leader);
+    if (leader === SELF) return SELF;
+    return maskPerson(leader || display);
+  }
   function emptyHome() { return { asOf: '', abo: '', personalPv: 0, personalBv: 0, groupPv: 0, groupBv: 0, note: '' }; }
   function ensure(d) {
     d = d || {};
@@ -250,6 +272,7 @@
     if (!Array.isArray(d.jangso)) d.jangso = [];
     if (!Array.isArray(d.other)) d.other = [];
     if (!Array.isArray(d.cancelled)) d.cancelled = [];
+    if (!Array.isArray(d.groups)) d.groups = [];
     if (d.goalPv == null || d.goalPv === '') d.goalPv = 0;
     if (!d.month) d.month = '';
     if (!d.updated) d.updated = '';
@@ -274,9 +297,40 @@
       sop: (j.sop || []).map(function (r) { return rowFrom(r, 'sop'); }),
       jangso: (j.jangso || []).map(function (r) { return rowFrom(r, 'jangso'); }),
       other: (j.otherPurchases || j.other || []).map(function (r) { return rowFrom(r, 'other'); }),
-      cancelled: (j.cancelledThisMonth || j.cancelled || []).map(function (r) { return rowFrom(r, 'cancelled'); })
+      cancelled: (j.cancelledThisMonth || j.cancelled || []).map(function (r) { return rowFrom(r, 'cancelled'); }),
+      groups: groupsFrom(j.groups)
     };
     return d;
+  }
+  function groupTotals(d) {
+    d = ensure(d);
+    var defined = (d.groups || []).map(function (g) {
+      return { name: groupScreenName(g), now: 0, pending: 0 };
+    });
+    var index = {};
+    (d.groups || []).forEach(function (g, i) {
+      (g.members || []).forEach(function (name) { if (!Object.prototype.hasOwnProperty.call(index, name)) index[name] = i; });
+      if (g.leader && !Object.prototype.hasOwnProperty.call(index, g.leader)) index[g.leader] = i;
+    });
+    var rest = { name: SELF, now: 0, pending: 0 };
+    function bucket(person) {
+      if (Object.prototype.hasOwnProperty.call(index, person)) return defined[index[person]];
+      return rest;
+    }
+    function take(rows) {
+      (rows || []).forEach(function (r) {
+        var b = bucket(clean(r.person));
+        var pv = Math.max(0, money(r.pv));
+        if (scored(r)) b.now += pv;
+        else b.pending += pv;
+      });
+    }
+    take(d.sop);
+    take(d.jangso);
+    take(d.other);
+    var all = defined.concat([rest]);
+    all.forEach(function (g) { g.expected = g.now + g.pending; });
+    return all;
   }
   function isPvFile(j) {
     if (!j || typeof j !== 'object' || Array.isArray(j)) return false;
@@ -510,37 +564,30 @@
     html += '<div><span>예상</span><b>' + fmt(s.expected) + '<small>PV</small></b></div></div>';
     if (goal) html += '<div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
     html += '<p class="pv-sum-note">' + h((month ? month + ' · ' : '') + (asOf ? asOf + ' 기준' : '')) + (goal ? ' · 목표까지 ' + fmt(s.gapNow) + ' PV' : '목표를 적으면 대비가 나와요.') + (clean(d.homepage.abo) ? ' · ' + h(maskPerson(d.homepage.abo)) : '') + '</p>';
+    if (!empty && d.groups.length) html += groupHtml(groupTotals(d), h);
+    html += tools;
     if (empty) {
-      html += tools;
-      html += '<p class="data-note">「JSON 가져오기」로 이번 달 파일을 고르면 사람 카드가 채워져요. 고친 내용은 이 브라우저에만 남고, 설정·백업 내보내기에도 같이 들어가요.</p>';
+      html += '<p class="data-note">「JSON 가져오기」로 이번 달 파일을 고르면 사람 카드가 채워져요. 숫자를 바꾸려면 파일을 다시 가져오세요.</p>';
       html += '<p class="empty">아직 이번 달 사람이 없어요.</p>';
     } else {
-      html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h, map); }).join('') + '</div>';
+      html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h); }).join('') + '</div>';
       html += '<p class="pv-sum-note">분홍 나 · 파랑 가족 · 초록 나와 직접 연결된 소비자 · 노랑 나와 연결된 사업자와 그 소비자. 같은 색 안에서는 다음 SOP 혜택이 가까운 순이에요.</p>';
       html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 예상 ' + fmt(s.expected) + ' = 그룹 ' + fmt(s.groupPv) + ' + 아직 없는 PV</p>';
+      if (d.cancelled.length) {
+        html += '<p class="pv-sum-note">이번 달 해지 · 예상에서 제외 · ' + d.cancelled.map(function (r) {
+          return h(showName(r)) + ' ' + h(r.product || '') + (r.wasCycle || r.cycle ? ' ' + (r.wasCycle || r.cycle) + '회차' : '');
+        }).join(' · ') + '</p>';
+      }
     }
-    html += '<details class="fold"' + (empty ? '' : '') + '><summary>가져오기·고치기</summary>';
-    if (!empty) html += tools + '<p class="data-note">숫자를 고친 뒤 저장하면 이 브라우저에만 남아요. 다른 기기는 설정·백업이나 이 카드 내보내기 파일로 옮기세요. 그 파일은 공개 저장소에 올리지 마세요.</p>';
-    html += '<p class="small muted">뉴트리라이트 SOP는 6회차 50% 제품 할인, 12·18·24회차 제품 무료 증정. 아티스트리는 6·12회차 제품 무료 증정. 회차와 시작월로 계산해요. 혜택은 바뀔 수 있으니 한국암웨이 홈페이지를 확인하세요. 장스오 A Cliks는 2~5회차 5,000원, 6~11회차 10,000원, 12~24회차 15,000원이에요.</p>';
-    html += giftHtml(d, h);
-    html += '<details class="fold"><summary>검산 자세히</summary>' + report.checks.map(function (c) {
-      return '<p class="small ' + (c.ok ? 'check-ok' : 'check-bad') + '">' + (c.ok ? '✓ ' : '✗ ') + h(c.text) + '</p>';
-    }).join('') + '<p class="data-note">줄 PV를 하나씩 더한 값과, 줄을 앞뒤로 나눠 다시 더한 값이 같은지 봐요. 홈페이지 그룹 PV·BV는 이미 점수에 반영된 줄의 합과 같아야 해요.</p></details>';
-    if (d.cancelled.length) {
-      html += '<h3 class="pv-h">이번 달 해지 · 예상에서 제외</h3>';
-      d.cancelled.forEach(function (r) {
-        html += '<div class="pv-line"><strong>' + h(showName(r)) + '</strong> ' + h(r.product || '') + ' · 해지 당시 ' + (r.wasCycle || r.cycle || 0) + '회차';
-        if (r.note) html += '<br>' + h(maskFreeText(r.note, map));
-        html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="drop" data-kind="cancelled" data-id="' + h(r.id) + '">목록에서 지우기</button></div></div>';
-      });
-    }
-    html += '<details class="fold"><summary>한 줄 추가</summary>' + formHtml(h, 'add', 'sop', {
-      id: '', person: '', display: '', product: '', kind: '뉴트리라이트', cycle: '', started: d.month || '', payDay: '', status: '미결제', inScore: false, amount: '', pv: '', bv: '', actualConsumer: '', upline: '', note: ''
-    }, true, map) + '</details>';
-    html += '<details class="fold"><summary>목표·홈페이지 점수 고치기</summary>' + homeForm(d, h, map) + '</details>';
-    html += '<p class="data-note">고객 이름은 성을 두고 나머지는 초성만 보여요. 본인과, 본인이 들어간 계정 표기는 그대로예요. 새로 적어도 화면에는 같은 규칙으로 나와요.</p>';
-    html += '</details>';
     return html;
+  }
+  function groupHtml(rows, h) {
+    var html = '<div class="pv-groups"><p class="pv-sum-note">그룹 PV는 동그라미 색과 다른 기준이에요. 지금은 이미 점수에 든 PV, 예상은 남은 결제까지 더한 값이에요.</p>';
+    html += '<div class="pv-grow pv-grow-head"><span>그룹</span><span>지금</span><span>결제되면</span></div>';
+    rows.forEach(function (g) {
+      html += '<div class="pv-grow"><b>' + h(g.name) + '</b><span>' + fmt(g.now) + '</span><span>' + fmt(g.expected) + '</span></div>';
+    });
+    return html + '</div>';
   }
 
   function orderTitle(kind, r) {
@@ -559,16 +606,12 @@
     });
     return html + '</ul>';
   }
-  function personCard(g, h, map) {
-    var open = groupEditing(g);
+  function personCard(g, h) {
     var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name, g.color) + '">' + h(g.name) + '</div>';
     html += faceFigures(g, h);
     html += cycleFace(g, h);
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
-    html += '<details class="pv-more"' + (open ? ' open' : '') + '><summary>고치기</summary>';
-    g.rows.forEach(function (item) { html += orderLine(item.kind, item.row, h, map); });
-    html += '</details></article>';
-    return html;
+    return html + '</article>';
   }
 
   function orderLine(kind, r, h, map) {
@@ -697,6 +740,9 @@
       },
       sop: (d.sop || []).map(pub),
       jangso: (d.jangso || []).map(pub),
+      groups: (d.groups || []).map(function (g) {
+        return { id: g.id, leader: g.leader, display: g.display, members: g.members || [] };
+      }),
       otherPurchases: (d.other || []).map(pub),
       cancelledThisMonth: (d.cancelled || []).map(function (r) {
         return { person: r.person, display: r.display || maskPerson(r.person), product: r.product, wasCycle: r.wasCycle || r.cycle, note: r.note };
@@ -853,7 +899,7 @@
   var api = {
     maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
     nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
-    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, toneKey: toneKey, ensure: ensure, SELF: SELF
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, groupTotals: groupTotals, toneKey: toneKey, ensure: ensure, SELF: SELF
   };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
 })();
