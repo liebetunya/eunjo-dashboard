@@ -511,8 +511,7 @@
 
   function personCard(g, h, map) {
     var open = groupEditing(g);
-    var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name) + '" aria-hidden="true">' + h(g.name) + '</div>';
-    html += '<h3 class="pv-card-name">' + h(g.name) + '</h3>';
+    var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name) + '">' + h(g.name) + '</div>';
     html += '<p class="pv-card-price">' + h(facePrice(g)) + '</p>';
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
     if (g.consumer) html += '<p class="pv-card-next">실제 소비 ' + h(g.consumer) + '</p>';
