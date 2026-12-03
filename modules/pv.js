@@ -449,7 +449,15 @@
     (d.sop || []).forEach(function (r) { pushRow('sop', r); });
     (d.jangso || []).forEach(function (r) { pushRow('jangso', r); });
     (d.other || []).forEach(function (r) { pushRow('other', r); });
+    var toneRank = { pink: 0, blue: 1, green: 2, yellow: 3 };
     list.sort(function (a, b) {
+      var ar = toneRank[a.color || toneKey(a.name)];
+      var br = toneRank[b.color || toneKey(b.name)];
+      if (ar == null) ar = 3;
+      if (br == null) br = 3;
+      if (ar !== br) return ar - br;
+      var aHas = a.next ? 0 : 1, bHas = b.next ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
       var am = a.next ? a.next.month : '9999-99', bm = b.next ? b.next.month : '9999-99';
       if (am !== bm) return am < bm ? -1 : 1;
       var ac = a.next ? a.next.cycle : 999, bc = b.next ? b.next.cycle : 999;
@@ -508,7 +516,7 @@
       html += '<p class="empty">아직 이번 달 사람이 없어요.</p>';
     } else {
       html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h, map); }).join('') + '</div>';
-      html += '<p class="pv-sum-note">SOP 제품 혜택이 가까운 순이에요. 장스오만 있는 사람은 뒤쪽이에요. 장스오는 6개월 제품 혜택이 아니라 A Cliks Money이고, 구성은 매달 바뀔 수 있어요.</p>';
+      html += '<p class="pv-sum-note">분홍 나 · 파랑 가족 · 초록 나와 직접 연결된 소비자 · 노랑 나와 연결된 사업자와 그 소비자. 같은 색 안에서는 다음 SOP 혜택이 가까운 순이에요.</p>';
       html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 예상 ' + fmt(s.expected) + ' = 그룹 ' + fmt(s.groupPv) + ' + 아직 없는 PV</p>';
     }
     html += '<details class="fold"' + (empty ? '' : '') + '><summary>가져오기·고치기</summary>';
