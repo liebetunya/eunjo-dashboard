@@ -459,10 +459,12 @@
     });
     return list;
   }
-  function facePrice(g) {
-    if (g.amount > 0) return fmt(g.amount) + '원';
-    if (g.pv > 0) return 'PV ' + fmt(g.pv);
-    return '—';
+  function faceFigures(g, h) {
+    var html = '<p class="pv-card-price">';
+    if (g.amount > 0) html += '<b>' + h(fmt(g.amount) + '원') + '</b>';
+    if (g.pv > 0) html += '<span>PV ' + h(fmt(g.pv)) + '</span>';
+    if (!(g.amount > 0) && !(g.pv > 0)) html += '<b>—</b>';
+    return html + '</p>';
   }
   function faceNext(g) {
     if (g.next) return ymLabel(g.next.month) + ' · ' + g.next.cycle + '회차 ' + g.next.text;
@@ -533,13 +535,30 @@
     return html;
   }
 
+  function orderTitle(kind, r) {
+    if (kind === 'jangso') return '장스오';
+    if (r.product) return r.product;
+    if (kind === 'other') return '기타 구매';
+    return '주문';
+  }
+  function cycleFace(g, h) {
+    var html = '<ul class="pv-cycles">';
+    g.rows.forEach(function (item) {
+      var cycle = Number(item.row.cycle) || 0;
+      html += '<li><span>' + h(orderTitle(item.kind, item.row)) + '</span>';
+      if (cycle) html += '<b>' + cycle + '회차</b>';
+      html += '</li>';
+    });
+    return html + '</ul>';
+  }
   function personCard(g, h, map) {
     var open = groupEditing(g);
     var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name, g.color) + '">' + h(g.name) + '</div>';
-    html += '<p class="pv-card-price">' + h(facePrice(g)) + '</p>';
+    html += faceFigures(g, h);
+    html += cycleFace(g, h);
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
     if (g.consumer) html += '<p class="pv-card-next">실제 소비 ' + h(g.consumer) + '</p>';
-    html += '<details class="pv-more"' + (open ? ' open' : '') + '><summary>주문 ' + g.rows.length + '</summary>';
+    html += '<details class="pv-more"' + (open ? ' open' : '') + '><summary>고치기</summary>';
     g.rows.forEach(function (item) { html += orderLine(item.kind, item.row, h, map); });
     html += '</details></article>';
     return html;
