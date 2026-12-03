@@ -557,7 +557,6 @@
     html += faceFigures(g, h);
     html += cycleFace(g, h);
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
-    if (g.consumer) html += '<p class="pv-card-next">실제 소비 ' + h(g.consumer) + '</p>';
     html += '<details class="pv-more"' + (open ? ' open' : '') + '><summary>고치기</summary>';
     g.rows.forEach(function (item) { html += orderLine(item.kind, item.row, h, map); });
     html += '</details></article>';
@@ -581,7 +580,6 @@
     if (ax && ax.amount) html += ' · A Cliks ' + fmt(ax.amount) + '원';
     html += '</span>';
     if (benefit && benefit.month) html += '<span>' + h(ymLabel(benefit.month)) + ' · ' + benefit.cycle + '회차 ' + h(benefit.text) + '</span>';
-    if (differs(r)) html += '<span>실제 소비 ' + h(maskPerson(r.actualConsumer)) + '</span>';
     if (r.note) html += '<span>' + h(maskFreeText(r.note, map)) + '</span>';
     html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="edit" data-kind="' + kind + '" data-id="' + h(r.id) + '">고치기</button>';
     if (kind === 'sop' || kind === 'jangso') html += '<button type="button" class="btn small" data-pv="cancel" data-kind="' + kind + '" data-id="' + h(r.id) + '">해지</button>';
