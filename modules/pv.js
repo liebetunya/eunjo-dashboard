@@ -535,7 +535,7 @@
       html += '<p class="data-note">「JSON 가져오기」로 이번 달 파일을 고르면 사람 카드가 채워져요. 숫자를 바꾸려면 파일을 다시 가져오세요.</p>';
       html += '<p class="empty">아직 이번 달 사람이 없어요.</p>';
     } else {
-      html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h); }).join('') + '</div>';
+      html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h, d.month); }).join('') + '</div>';
       html += '<p class="pv-sum-note">분홍 나 · 파랑 가족 · 초록 나와 직접 연결된 소비자 · 노랑 나와 연결된 사업자와 그 소비자. 같은 색 안에서는 다음 SOP 혜택이 가까운 순이에요.</p>';
       html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 예상 ' + fmt(s.expected) + ' = 그룹 ' + fmt(s.groupPv) + ' + 아직 없는 PV</p>';
       if (d.cancelled.length) {
@@ -561,20 +561,37 @@
     if (kind === 'other') return '기타 구매';
     return '주문';
   }
-  function cycleFace(g, h) {
+  function payWhen(month, payDay) {
+    var m = /^(\d{4})-(\d{2})$/.exec(month || '');
+    var day = Number(payDay) || 0;
+    if (!m || day < 1 || day > 31) return '';
+    return Number(m[2]) + '월 ' + day + '일';
+  }
+  function cycleMark(r, month) {
+    var bits = [];
+    var cycle = Number(r.cycle) || 0;
+    if (cycle) bits.push(cycle + '회차');
+    if (scored(r)) bits.push('결제완료');
+    else {
+      var when = payWhen(month, r.payDay);
+      if (when) bits.push(when);
+    }
+    return bits.join(' ');
+  }
+  function cycleFace(g, h, month) {
     var html = '<ul class="pv-cycles">';
     g.rows.forEach(function (item) {
-      var cycle = Number(item.row.cycle) || 0;
+      var mark = cycleMark(item.row, month);
       html += '<li><span>' + h(orderTitle(item.kind, item.row)) + '</span>';
-      if (cycle) html += '<b>' + cycle + '회차</b>';
+      if (mark) html += '<b>' + h(mark) + '</b>';
       html += '</li>';
     });
     return html + '</ul>';
   }
-  function personCard(g, h) {
+  function personCard(g, h, month) {
     var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name, g.color) + '">' + h(g.name) + '</div>';
     html += faceFigures(g, h);
-    html += cycleFace(g, h);
+    html += cycleFace(g, h, month);
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
     return html + '</article>';
   }
@@ -681,7 +698,7 @@
   var api = {
     maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
     nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
-    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, groupTotals: groupTotals, toneKey: toneKey, ensure: ensure, SELF: SELF
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, groupTotals: groupTotals, cycleMark: cycleMark, toneKey: toneKey, ensure: ensure, SELF: SELF
   };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
 })();
