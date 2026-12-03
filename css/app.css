@@ -370,6 +370,9 @@ details.fold summary{font-size:13px;color:var(--primary-dark);font-weight:700;cu
 .routine-sleep b{font-weight:800}
 .routine-group{font-size:12px;font-weight:800;margin:12px 0 0;color:var(--ink-2)}
 .routine-star{color:#C89600}
+.reading-book{padding:10px 0;border-top:1px solid #EEF1F5}
+.reading-book:first-child{border-top:0;padding-top:0}
+.reading-book .quote{font-size:16px}
 .routine-edit li{flex-wrap:wrap}
 .routine-week{display:grid;gap:8px;margin-top:8px}
 .routine-week label,.routine-week textarea{font-size:13px}

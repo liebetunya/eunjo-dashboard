@@ -288,7 +288,7 @@
       (items.length ? '<div class="grid ' + (editing ? 'editing' : '') + '">' + items.map(function (i) { return cardHtml(i, false); }).join('') + '</div>' : '<div class="empty">아직 모듈이 없어요. <button class="btn primary small" data-action="picker">모듈 추가</button></div>') +
       footerHtml();
   }
-  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '은조님 대시보드') + ' · 루틴은 2026.11.28 하루일과 · 뉴스는 아침 합본 브리핑 · 캘린더 일정·회의 노트·프로젝트·매출은 예시이거나 비어 있어요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간(Asia/Seoul) · 24시간</span></footer>'; }
+  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '은조님 대시보드') + ' · 루틴은 2026.11.28 하루일과 · 뉴스는 아침 합본 브리핑 · 캘린더·감사일기·책·할 일·회의·프로젝트·메모는 은조님 기록이에요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간(Asia/Seoul) · 24시간</span></footer>'; }
 
   function settingsHtml() {
     var p = state.profile;

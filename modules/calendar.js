@@ -48,7 +48,60 @@
     return out;
   }
 
-  function plus(n) { return Dashboard.addDays(n); }
+  var OLD_EVENTS = [
+    ['10:00', '생활의기준 글쓰기'],
+    ['14:00', '쇼츠 촬영'],
+    ['21:00', '감사일기'],
+    ['09:30', '주간 계획 정리'],
+    ['15:00', '콘텐츠 일정 점검']
+  ];
+  var calCache = null, calFailed = false, calJob = null, migrating = false;
+  function loadCal() {
+    if (calCache) return Promise.resolve(calCache);
+    if (calFailed) return Promise.reject(new Error('calendar'));
+    if (!calJob) calJob = fetch('data/calendar.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('calendar');
+      return r.json();
+    }).then(function (j) { calCache = j; return j; }).catch(function (e) { calFailed = true; calJob = null; throw e; });
+    return calJob;
+  }
+  loadCal().catch(function () {});
+  function stripEx(s) { return String(s == null ? '' : s).replace(/\s*\(예시\)\s*/g, '').trim(); }
+  function isLegacyEvents(events) {
+    if (!events || !events.length) return false;
+    if (JSON.stringify(events).indexOf('(예시)') !== -1) return true;
+    if (events.length !== OLD_EVENTS.length) return false;
+    for (var i = 0; i < OLD_EVENTS.length; i++) {
+      if ((events[i].time || '') !== OLD_EVENTS[i][0]) return false;
+      if (stripEx(events[i].title) !== OLD_EVENTS[i][1]) return false;
+    }
+    return true;
+  }
+  function fileEvents() { return (calCache && calCache.events) ? JSON.parse(JSON.stringify(calCache.events)) : null; }
+  function migrate(d) {
+    if (!d || d.mode === 'custom') return false;
+    if (!calCache) return false;
+    var next = fileEvents();
+    if (d.mode === 'file' || isLegacyEvents(d.events)) {
+      d.mode = 'file';
+      d.ics = d.ics || [];
+      if (JSON.stringify(d.events || []) !== JSON.stringify(next)) { d.events = next; return true; }
+      return false;
+    }
+    d.mode = 'custom';
+    return true;
+  }
+  function ensure(d, ctx) {
+    if (migrating || !migrate(d)) return;
+    if (!ctx || !ctx.saveQuiet) return;
+    migrating = true;
+    try { ctx.saveQuiet(d); } finally { migrating = false; }
+  }
+  function ownEvents(d) {
+    if (d.mode === 'custom') return d.events || [];
+    if (d.mode === 'file' && d.events && d.events.length) return d.events;
+    return fileEvents() || [];
+  }
   function allEvents(d, today) {
     var out = [];
     (d.events || []).forEach(function (e) { out.push({ id: e.id, date: e.date || today, time: e.time || '', title: e.title, src: 'manual' }); });
@@ -80,24 +133,29 @@
     settings: [
       { key: 'embed', label: '구글 캘린더 삽입 주소', type: 'text', placeholder: 'https://calendar.google.com/calendar/embed?src=…', help: '삽입 코드(<iframe>) 전체, embed 주소, 캘린더 ID, 공개 iCal 주소 중 하나를 넣으세요. 화면은 월간 보기로 열려요.' }
     ],
-    defaults: function () {
-      return { ics: [], events: [
-        { id: 1, date: plus(0), time: '10:00', title: '생활의기준 글쓰기 (예시)' },
-        { id: 2, date: plus(0), time: '14:00', title: '쇼츠 촬영 (예시)' },
-        { id: 3, date: plus(0), time: '21:00', title: '감사일기 (예시)' },
-        { id: 4, date: plus(1), time: '09:30', title: '주간 계획 정리 (예시)' },
-        { id: 5, date: plus(3), time: '15:00', title: '콘텐츠 일정 점검 (예시)' }
-      ] };
-    },
+    defaults: function () { return { mode: 'file', ics: [], events: [] }; },
     metric: function (ctx) {
-      var today = ctx.today(), ev = allEvents(ctx.data, today);
+      var d = ctx.data;
+      ensure(d, ctx);
+      if (d.mode !== 'custom' && !calCache) {
+        loadCal().then(function () { ctx.refreshMetrics(); }).catch(function () {});
+        return { label: '오늘 일정', value: '…', note: calFailed ? '일정 파일을 찾지 못했어요' : '일정을 불러오는 중' };
+      }
+      var today = ctx.today(), ev = allEvents(d, today);
       var cur = today + 'T' + Dashboard.nowHM();
       var todayN = ev.filter(function (e) { return e.date === today; }).length;
       var next = ev.filter(function (e) { return (e.date + 'T' + (e.time || '23:59')) >= cur; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; })[0];
       return { label: '오늘 일정', value: todayN, unit: '개', note: next ? '다음 ' + (next.date === today ? next.time || '종일' : next.date.slice(5).replace('-', '/') + ' ' + (next.time || '')) + ' ' + next.title : '남은 일정 없음' };
     },
     render: function (el, ctx) {
-      var h = ctx.h, d = ctx.data, today = ctx.today(), src = toEmbed(ctx.settings.embed);
+      var h = ctx.h, d = ctx.data;
+      ensure(d, ctx);
+      if (d.mode !== 'custom' && !calCache) {
+        el.innerHTML = '<p class="muted small">' + (calFailed ? '일정 파일(data/calendar.json)을 찾지 못했어요.' : '일정을 불러오고 있어요…') + '</p>';
+        if (!calFailed) loadCal().then(function () { ctx.rerender(); ctx.refreshMetrics(); }).catch(function () { ctx.rerender(); });
+        return;
+      }
+      var today = ctx.today(), src = toEmbed(ctx.settings.embed);
       var seoulNow = Dashboard.seoulParts(new Date());
       if (!viewYM) viewYM = { y: Number(seoulNow.year), m: Number(seoulNow.month) - 1 };
       var cells = monthCells(viewYM.y, viewYM.m), evs = allEvents(d, today);
@@ -128,7 +186,7 @@
         '<p class="data-note">파란 동그라미는 오늘, 점은 그 날의 일정이에요. 날짜를 누르면 아래에 일정을 추가할 수 있어요. 화면 위쪽의 <b>다음 일정</b>은 이 달력의 가장 가까운 일정을 보여 줘요.</p>' +
 
         '<h3 class="cal-h">일정 추가</h3>' +
-        '<form class="field" data-add><input type="date" name="date" value="' + today + '" aria-label="날짜"><input type="time" name="time" value="09:00" style="max-width:120px" aria-label="시간"><input type="text" name="title" maxlength="80" placeholder="일정 이름 (예: 쇼츠 촬영)" aria-label="일정 이름"><button class="btn small primary">추가</button></form>' +
+        '<form class="field" data-add><input type="date" name="date" value="' + today + '" aria-label="날짜"><input type="time" name="time" value="" style="max-width:120px" aria-label="시간"><input type="text" name="title" maxlength="80" placeholder="일정 이름" aria-label="일정 이름"><button class="btn small primary">추가</button></form>' +
         (function () {
           var todayList = evs.filter(function (e) { return e.date === today && e.src === 'manual'; }).sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
           return '<h3 class="cal-h">오늘 일정 <span class="chip gray">직접 적는 목록</span></h3>' +
@@ -164,12 +222,13 @@
       el.querySelector('[data-add]').addEventListener('submit', function (e) {
         e.preventDefault(); e.stopPropagation();
         var t = e.target.elements.namedItem('title').value.trim(); if (!t) return;
-        d.events.push({ id: Date.now(), date: e.target.elements.namedItem('date').value || today, time: e.target.elements.namedItem('time').value || '09:00', title: t });
+        if (d.mode !== 'custom') { d.events = JSON.parse(JSON.stringify(ownEvents(d))); d.mode = 'custom'; }
+        d.events.push({ id: Date.now(), date: e.target.elements.namedItem('date').value || today, time: e.target.elements.namedItem('time').value || '', title: t });
         ctx.save(d);
       });
       el.addEventListener('click', function (e) {
         var b = e.target.closest('[data-del]');
-        if (b) { d.events = d.events.filter(function (x) { return String(x.id) !== b.dataset.del; }); ctx.save(d); }
+        if (b) { if (d.mode !== 'custom') { d.events = JSON.parse(JSON.stringify(ownEvents(d))); d.mode = 'custom'; } d.events = d.events.filter(function (x) { return String(x.id) !== b.dataset.del; }); ctx.save(d); }
         else if (e.target.closest('[data-clear-ics]')) { d.ics = []; ctx.save(d); }
       });
       var file = el.querySelector('input[type=file]');
