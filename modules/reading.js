@@ -1,35 +1,87 @@
-/* 지금 읽는 책 — 제목과 한 줄을 이 브라우저에만 저장해요. 처음 제목은 예시예요. */
+/* 지금 읽는 책 — data/reading.json 의 책을 모두 보여요. 고친 내용은 이 브라우저에만 저장돼요. */
 (function () {
+  var OLD_TITLE = '부자아빠의 비즈니스 스쿨';
+  var cache = null, failed = false, job = null, migrating = false;
+  function loadFile() {
+    if (cache) return Promise.resolve(cache);
+    if (failed) return Promise.reject(new Error('reading'));
+    if (!job) job = fetch('data/reading.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('reading');
+      return r.json();
+    }).then(function (j) { cache = j; return j; }).catch(function (e) { failed = true; job = null; throw e; });
+    return job;
+  }
+  loadFile().catch(function () {});
+  function stripEx(s) { return String(s == null ? '' : s).replace(/\s*\(예시\)\s*/g, '').trim(); }
+  function fileBooks() { return (cache && cache.books) ? JSON.parse(JSON.stringify(cache.books)) : null; }
+  function isLegacy(d) {
+    if (!d) return false;
+    if (JSON.stringify(d).indexOf('(예시)') !== -1) return true;
+    if (d.books && d.books.length) return false;
+    var title = stripEx(d.title || '');
+    var note = String(d.note || '').trim();
+    if (!d.title && !d.books) return true;
+    return title === OLD_TITLE && !note;
+  }
+  function migrate(d) {
+    if (!d || d.mode === 'custom') return false;
+    if (!cache) return false;
+    var books = fileBooks();
+    if (d.mode === 'file' || isLegacy(d)) {
+      d.mode = 'file';
+      delete d.title;
+      delete d.note;
+      if (JSON.stringify(d.books || []) !== JSON.stringify(books)) { d.books = books; return true; }
+      return !d.books;
+    }
+    d.mode = 'custom';
+    return true;
+  }
+  function ensure(d, ctx) {
+    if (migrating || !migrate(d)) return;
+    if (!ctx || !ctx.saveQuiet) return;
+    migrating = true;
+    try { ctx.saveQuiet(d); } finally { migrating = false; }
+  }
+  function shownBooks(d) {
+    if (d.mode === 'custom' && d.books && d.books.length) return d.books;
+    if (d.mode === 'custom' && d.title) return [{ title: d.title, author: '', note: d.note || '', status: '' }];
+    return d.books || fileBooks() || [];
+  }
+
   Dashboard.registerModule({
     id: 'reading',
     title: '지금 읽는 책',
     icon: 'note',
     size: 'half',
-    description: '지금 읽는 책 제목과 어디까지 읽었는지 적어 둬요.',
-    defaults: {
-      title: '부자아빠의 비즈니스 스쿨 (예시)',
-      note: ''
-    },
+    description: '지금 읽는 책을 모두 보여 줘요. 한 줄은 이 브라우저에만 저장돼요.',
+    defaults: function () { return { mode: 'file', books: [] }; },
     render: function (el, ctx) {
-      var h = ctx.h, d = ctx.data, timer;
-      var raw = d.title || '';
-      var shown = raw.replace(/\(예시\)/g, '').trim() || '제목을 적어 주세요';
-      el.innerHTML = '<p class="quote">『' + h(shown) + '』</p>' +
-        '<p class="small muted">지금 읽는 책' + (/\(예시\)/.test(raw) ? ' · 처음 제목은 예시예요' : '') + '</p>' +
-        '<form class="stack" data-book style="margin-top:10px">' +
-        '<label class="small">제목<input type="text" name="title" maxlength="80" value="' + h(raw) + '" aria-label="책 제목"></label>' +
-        '<label class="small">어디까지 / 한 줄<input type="text" name="note" maxlength="160" value="' + h(d.note || '') + '" placeholder="예: 3장까지" aria-label="읽은 위치 또는 한 줄"></label>' +
-        '<p class="data-note" data-st>적는 대로 이 브라우저에만 저장돼요</p></form>';
-      var f = el.querySelector('[data-book]'), st = el.querySelector('[data-st]');
-      f.addEventListener('input', function () {
+      var h = ctx.h, d = ctx.data;
+      ensure(d, ctx);
+      if (d.mode !== 'custom' && !cache) {
+        el.innerHTML = '<p class="muted small">' + (failed ? '책 파일(data/reading.json)을 찾지 못했어요.' : '책을 불러오고 있어요…') + '</p>';
+        if (!failed) loadFile().then(function () { ctx.rerender(); }).catch(function () { ctx.rerender(); });
+        return;
+      }
+      var books = shownBooks(d);
+      var timer;
+      el.innerHTML = books.map(function (b, i) {
+        return '<article class="reading-book" data-book="' + i + '"><p class="quote">『' + h(b.title || '') + '』</p>' +
+          '<p class="small muted">' + h([b.author, b.status].filter(Boolean).join(' · ')) + '</p>' +
+          '<label class="small">한 줄<input type="text" data-note="' + i + '" maxlength="200" value="' + h(b.note || '') + '" aria-label="' + h(b.title || '책') + ' 한 줄"></label></article>';
+      }).join('') + '<p class="data-note" data-st>적는 대로 이 브라우저에만 저장돼요</p>';
+      var st = el.querySelector('[data-st]');
+      el.addEventListener('input', function (e) {
+        var input = e.target.closest('[data-note]');
+        if (!input) return;
         clearTimeout(timer);
         st.textContent = '저장 중…';
         timer = setTimeout(function () {
-          d.title = f.title.value.trim();
-          d.note = f.note.value;
+          if (d.mode !== 'custom') { d.books = JSON.parse(JSON.stringify(shownBooks(d))); d.mode = 'custom'; delete d.title; delete d.note; }
+          var i = Number(input.dataset.note);
+          if (d.books[i]) d.books[i].note = input.value;
           ctx.saveQuiet(d);
-          var q = el.querySelector('.quote');
-          if (q) q.textContent = '『' + ((d.title || '').replace(/\(예시\)/g, '').trim() || '제목을 적어 주세요') + '』';
           st.textContent = '저장했어요';
         }, 400);
       });

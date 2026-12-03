@@ -1,4 +1,4 @@
-/* 이번 달 PV — 그룹 PV 목표, 스마트 오더(SOP)·장스오 회차, 다음 혜택.
+/* 이번달 점수 — 그룹 PV 목표, 스마트 오더(SOP)·장스오 회차, 다음 혜택.
  * 처음에는 비어 있어요. 카드에서 JSON을 가져오면 이 브라우저(localStorage)에만 저장돼요.
  * 화면의 고객 이름은 성을 두고 나머지 음절은 초성만 보여요.
  * 본인(이은조)과, 본인이 포함된 계정 표기(이은조 & …)는 그대로예요. * 로만 가려진 이름은 그대로 둬요.
@@ -524,7 +524,7 @@
     var empty = isEmptyData(d);
     var tools = '<div class="pv-actions"><label class="btn small primary">JSON 가져오기<input type="file" accept="application/json,.json" data-pv-file hidden></label><button type="button" class="btn small" data-pv="export">이 카드 JSON 내보내기</button></div>';
     var html = '';
-    html += '<div class="pv-sum" aria-label="이번 달 PV 요약"><div><span>지금 그룹</span><b>' + fmt(group) + '<small>PV</small></b></div>';
+    html += '<div class="pv-sum" aria-label="이번달 점수 요약"><div><span>지금 그룹</span><b>' + fmt(group) + '<small>PV</small></b></div>';
     html += '<div><span>목표' + (pct ? ' ' + h(pct) : '') + '</span><b>' + (goal ? fmt(goal) : '—') + '</b></div>';
     html += '<div><span>예상</span><b>' + fmt(s.expected) + '<small>PV</small></b></div></div>';
     if (goal) html += '<div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
@@ -626,10 +626,10 @@
 
   Dashboard.registerModule({
     id: 'pv',
-    title: '이번 달 PV',
+    title: '이번달 점수',
     icon: 'target',
     size: 'full',
-    description: '이번 달 그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 숫자는 비어 있고, JSON을 가져오면 이 브라우저에만 저장돼요.',
+    description: '그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 숫자는 비어 있고, JSON을 가져오면 이 브라우저에만 저장돼요.',
     defaults: function () {
       var g = Dashboard.seoulParts(new Date());
       var d = ensure({});
@@ -664,12 +664,12 @@
         reader.onload = function () {
           try {
             var j = JSON.parse(reader.result);
-            if (!isPvFile(j)) { ctx.toast('이 파일은 이번 달 PV JSON이 아니에요. 설정·백업 파일은 설정 화면에서 가져오세요'); return; }
-            if (!isEmptyData(d) && !confirm('이 카드의 이번 달 PV를 파일 내용으로 바꿀까요? 이 브라우저에만 저장돼요.')) return;
+            if (!isPvFile(j)) { ctx.toast('이 파일은 이번달 점수 JSON이 아니에요. 설정·백업 파일은 설정 화면에서 가져오세요'); return; }
+            if (!isEmptyData(d) && !confirm('이 카드의 이번달 점수를 파일 내용으로 바꿀까요? 이 브라우저에만 저장돼요.')) return;
             var next = normalizeImport(j);
             if (!next.month) next.month = d.month;
             ctx.save(next);
-            ctx.toast('이번 달 PV를 가져왔어요');
+            ctx.toast('이번달 점수를 가져왔어요');
           } catch (err) { ctx.toast('JSON을 읽지 못했어요'); }
         };
         reader.readAsText(file);
