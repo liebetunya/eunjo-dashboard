@@ -12,7 +12,7 @@
  * 시각은 한국 시간(Asia/Seoul), 24시간제예요.
  */
 window.DASHBOARD_CONFIG = {
-  version: 4,
+  version: 5,
 
   // 브라우저 탭 제목
   title: '은조님 대시보드',
