@@ -289,6 +289,26 @@ details.fold summary{font-size:13px;color:var(--primary-dark);font-weight:700;cu
 .cal-event-dot{display:none}
 .cal-more{font-size:11px;color:var(--muted);padding:0 4px}
 .cal-frame-month{height:520px}
+/* 이번 달 PV */
+.pv-box{background:#F7F9FC;border-radius:12px;padding:12px;margin-top:10px;min-width:0}
+.pv-h{font-size:14px;font-weight:800;margin:16px 0 6px}
+.pv-row{padding:10px 0;border-bottom:1px solid #EEF1F5;min-width:0}
+.pv-row:last-child{border-bottom:0}
+.pv-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.pv-top strong{font-size:15px}
+.pv-top span{min-width:0;overflow-wrap:anywhere}
+.pv-top .chip{white-space:normal}
+.pv-meta{margin-top:4px;font-size:12px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.pv-meta b{color:var(--ink-2);font-weight:700}
+.pv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;margin-top:10px}
+.pv-kpis div{background:#F7F9FC;border-radius:8px;padding:8px;min-width:0;font-size:12px;color:var(--muted)}
+.pv-kpis b{display:block;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:8px}
+.pv-form label{min-width:0;font-size:12px;color:var(--muted)}
+.pv-form .wide{grid-column:1/-1}
+.pv-form input:not([type=checkbox]),.pv-form select{width:100%;min-width:0;max-width:100%}
+.pv-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+
 @media (max-width:767px){
   .next-bar{top:56px;padding:8px 16px;gap:8px;min-height:44px}
   .next-bar-when{font-size:13px}
