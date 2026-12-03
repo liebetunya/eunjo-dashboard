@@ -233,7 +233,8 @@
       actualConsumer: clean(raw.actualConsumer),
       upline: clean(raw.upline),
       note: clean(raw.note),
-      wasCycle: Math.max(0, money(raw.wasCycle))
+      wasCycle: Math.max(0, money(raw.wasCycle)),
+      color: knownTone(raw.color)
     };
   }
   function emptyHome() { return { asOf: '', abo: '', personalPv: 0, personalBv: 0, groupPv: 0, groupBv: 0, note: '' }; }
@@ -390,12 +391,34 @@
     return !!(el && el.checked);
   }
 
-  var AVATAR_BG = ['#EAF3FF', '#E6F4EE', '#FFF4E0', '#F3E8FD', '#FDEDEC'];
-  var AVATAR_FG = ['#0F62D6', '#0E7A54', '#A86400', '#7134A5', '#B42318'];
-  function avatarStyle(name) {
-    var n = 0, i;
-    for (i = 0; i < name.length; i++) n = (n + name.charCodeAt(i)) % AVATAR_BG.length;
-    return 'background:' + AVATAR_BG[n] + ';color:' + AVATAR_FG[n];
+  var TONE_STYLE = {
+    pink: 'background:#FDE8F3;color:#8E245C',
+    blue: 'background:#EAF3FF;color:#0F62D6',
+    green: 'background:#E6F4EE;color:#0E7A54',
+    yellow: 'background:#FFF4E0;color:#A86400'
+  };
+  var PINK_NAME = { '이은조': 1, '이ㄷㅎ': 1, '이ㅁㄹ': 1 };
+  var BLUE_NAME = { '김ㅅㅇ': 1, '김ㅁㅅ': 1, '이ㅁㅂ': 1 };
+  var GREEN_NAME = { '장ㅎㅈ': 1 };
+  function knownTone(color) {
+    var c = clean(color);
+    var low = c.toLowerCase();
+    if (c === '분홍' || low === 'pink') return 'pink';
+    if (c === '파랑' || low === 'blue') return 'blue';
+    if (c === '초록' || low === 'green') return 'green';
+    if (c === '노랑' || low === 'yellow') return 'yellow';
+    return '';
+  }
+  function toneKey(name) {
+    var n = clean(name);
+    if (n === '이은조' || (n && n.indexOf('이은조') >= 0)) return 'pink';
+    if (PINK_NAME[n]) return 'pink';
+    if (BLUE_NAME[n]) return 'blue';
+    if (GREEN_NAME[n]) return 'green';
+    return 'yellow';
+  }
+  function avatarStyle(name, color) {
+    return TONE_STYLE[knownTone(color) || toneKey(name)] || TONE_STYLE.yellow;
   }
   function peopleBoards(d) {
     d = ensure(d);
@@ -403,7 +426,7 @@
     function touch(r) {
       var key = clean(r.person) || showName(r) || ('row-' + (r.id || list.length));
       if (!map[key]) {
-        map[key] = { key: key, name: showName(r), rows: [], amount: 0, pv: 0, next: null, consumer: '' };
+        map[key] = { key: key, name: showName(r), rows: [], amount: 0, pv: 0, next: null, consumer: '', color: '' };
         list.push(map[key]);
       }
       return map[key];
@@ -414,6 +437,7 @@
       g.amount += Math.max(0, money(r.amount));
       g.pv += Math.max(0, money(r.pv));
       if (differs(r) && !g.consumer) g.consumer = maskPerson(r.actualConsumer);
+      if (!g.color && r.color) g.color = r.color;
       if (kind !== 'sop') return;
       var b = nextSop(r);
       if (!b || b.done || !b.month) return;
@@ -511,7 +535,7 @@
 
   function personCard(g, h, map) {
     var open = groupEditing(g);
-    var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name) + '">' + h(g.name) + '</div>';
+    var html = '<article class="pv-card"><div class="pv-avatar" style="' + avatarStyle(g.name, g.color) + '">' + h(g.name) + '</div>';
     html += '<p class="pv-card-price">' + h(facePrice(g)) + '</p>';
     html += '<p class="pv-card-next">' + h(faceNext(g)) + '</p>';
     if (g.consumer) html += '<p class="pv-card-next">실제 소비 ' + h(g.consumer) + '</p>';
@@ -623,7 +647,8 @@
       actualConsumer: actual.person && actual.person !== names.person ? actual.person : names.person,
       upline: up.person,
       note: keepText(inputVal(fm, 'note'), existing ? existing.note : '', map),
-      wasCycle: 0
+      wasCycle: 0,
+      color: existing && existing.color ? existing.color : ''
     };
     if (!differs({ person: names.person, actualConsumer: row.actualConsumer })) row.actualConsumer = names.person;
     return { pick: pick, row: row };
@@ -635,7 +660,7 @@
         person: r.person, display: r.display || maskPerson(r.person), product: r.product, kind: r.kind,
         cycle: r.cycle, started: r.started, payDay: r.payDay, status: r.status, inScore: !!r.inScore,
         amount: r.amount, pv: r.pv, bv: r.bv == null ? null : r.bv,
-        actualConsumer: r.actualConsumer, upline: r.upline, note: r.note
+        actualConsumer: r.actualConsumer, upline: r.upline, note: r.note, color: r.color || ''
       };
     }
     return {
@@ -803,7 +828,7 @@
   var api = {
     maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
     nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
-    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, ensure: ensure, SELF: SELF
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, toneKey: toneKey, ensure: ensure, SELF: SELF
   };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
 })();
