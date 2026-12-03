@@ -1,0 +1,766 @@
+/* 이번 달 PV — 그룹 PV 목표, 스마트 오더(SOP)·장스오 회차, 다음 혜택.
+ * 처음에는 비어 있어요. 카드에서 JSON을 가져오면 이 브라우저(localStorage)에만 저장돼요.
+ * 화면의 고객 이름은 성을 두고 나머지 음절은 초성만 보여요.
+ * 본인(이은조)과, 본인이 포함된 계정 표기(이은조 & …)는 그대로예요. * 로만 가려진 이름은 그대로 둬요.
+ * 공개 저장소에는 고객 이름·번호·금액·PV·BV·회차를 넣지 마세요. */
+(function () {
+  var SELF = '이은조';
+  var CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  var TWO = { '남궁': 1, '독고': 1, '선우': 1, '제갈': 1, '사공': 1, '서문': 1, '황보': 1, '동방': 1 };
+  var NUTRI = [
+    { cycle: 6, text: '50% 제품 할인' },
+    { cycle: 12, text: '제품 무료 증정' },
+    { cycle: 18, text: '제품 무료 증정' },
+    { cycle: 24, text: '제품 무료 증정' }
+  ];
+  var ART = [
+    { cycle: 6, text: '제품 무료 증정' },
+    { cycle: 12, text: '제품 무료 증정' }
+  ];
+  var ACLIX = [
+    { from: 2, to: 5, amount: 5000, nextAt: 6, nextAmount: 10000 },
+    { from: 6, to: 11, amount: 10000, nextAt: 12, nextAmount: 15000 },
+    { from: 12, to: 24, amount: 15000, nextAt: 0, nextAmount: 0 }
+  ];
+  /* 메모 문장 안의 제품·보통 말. 사람 이름이 아니에요. */
+  var STOP = {};
+  ('데일리 플러스 비젼 비전 파이토 에너지 뉴트리 비타민 푸로틴 트리플 확인됨 목록에 그룹에 그룹은 그룹의 달성률 따지지 자동결제 미결제 결제완료 즉시결제 없음 아래 이미 이번 해지 예상 고정 본인 거의 제품 무료 증정 할인 회차 시작 점수 반영 혜택 변경 참고 결정 선물 감사 장기 고객 주문 명의 실제 소비 구성 매달 안내 구간 적립 예정 스마트 브라우저 예시 공개 저장 목표 남은 현재 차기 개인 기준 합계 검산 완료 목록 그룹 합은 따짐 않음 아직 바로 고치 추가 삭제 가져 내기 파일 내용 화면 초성 본인확인 확인전 추정 순서 금액 결제일 시작월 회차분 장스오 오더 리필 액션 히알 무료증 제품무료 할인율').split(' ').forEach(function (w) { if (w) STOP[w] = 1; });
+
+  var ui = { edit: '' };
+
+  function clean(v) { return String(v == null ? '' : v).trim(); }
+  function money(v) { var n = Number(v); return isFinite(n) ? Math.round(n) : 0; }
+  function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('ko-KR'); }
+  function isSyllable(ch) { var c = ch.charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3; }
+  function choseongOf(ch) {
+    var c = ch.charCodeAt(0);
+    if (c < 0xAC00 || c > 0xD7A3) return ch;
+    return CHO[Math.floor((c - 0xAC00) / 588)];
+  }
+  function isMaskedAlready(s) { return /[*]|[ㄱ-ㅎㅏ-ㅣ]/.test(s); }
+  function maskSyllableName(name) {
+    if (!name || name === SELF) return name;
+    if (isMaskedAlready(name)) return name;
+    var i, chars = [];
+    for (i = 0; i < name.length; i++) chars.push(name.charAt(i));
+    for (i = 0; i < chars.length; i++) if (!isSyllable(chars[i])) return name;
+    if (chars.length < 2) return name;
+    var sur = (chars.length > 2 && TWO[chars[0] + chars[1]]) ? 2 : 1;
+    if (chars.length <= sur) return name;
+    var head = '', tail = '';
+    for (i = 0; i < sur; i++) head += chars[i];
+    for (i = sur; i < chars.length; i++) tail += choseongOf(chars[i]);
+    return head + tail;
+  }
+  function maskPerson(raw) {
+    var s = clean(raw);
+    if (!s) return '';
+    if (s === SELF) return s;
+    if (s.indexOf('&') >= 0) {
+      var parts = s.split(/\s*&\s*/);
+      var keep = false;
+      for (var p = 0; p < parts.length; p++) if (clean(parts[p]) === SELF) keep = true;
+      if (keep) return s;
+      var out = [];
+      for (var q = 0; q < parts.length; q++) out.push(maskPerson(parts[q]));
+      return out.join(' & ');
+    }
+    var name = s, note = '';
+    var pm = /^(.*?)(\s*\([^)]*\))\s*$/.exec(s);
+    if (pm && clean(pm[1])) { name = clean(pm[1]); note = ' ' + clean(pm[2]); }
+    if (isMaskedAlready(name)) return name + note;
+    var bits = name.split(/\s+/), masked = [], changed = false;
+    for (var i = 0; i < bits.length; i++) {
+      var m = maskSyllableName(bits[i]);
+      if (m !== bits[i]) changed = true;
+      masked.push(m);
+    }
+    if (!changed && bits.length > 1) return s;
+    return masked.join(' ') + note;
+  }
+  function showName(row) {
+    if (!row) return '';
+    if (typeof row === 'string') return maskPerson(row);
+    var display = clean(row.display);
+    var person = clean(row.person);
+    if (display && (isMaskedAlready(display) || display === SELF || (display.indexOf('&') >= 0 && display.indexOf(SELF) >= 0))) return display;
+    if (display && display !== person && !looksFull(display)) return display;
+    return maskPerson(person || display);
+  }
+  function looksFull(s) {
+    if (!s || isMaskedAlready(s) || s === SELF) return false;
+    var n = 0;
+    for (var i = 0; i < s.length; i++) if (isSyllable(s.charAt(i))) n++; else return false;
+    return n >= 2;
+  }
+  function nameMap(d) {
+    var map = {};
+    function add(full) {
+      var p = clean(String(full || '').replace(/\s*\([^)]*\)\s*$/, ''));
+      if (!p || p === SELF || isMaskedAlready(p)) return;
+      map[p] = maskPerson(p);
+    }
+    function walk(list) {
+      (list || []).forEach(function (r) { add(r.person); add(r.actualConsumer); add(r.upline); });
+    }
+    walk(d.sop); walk(d.jangso); walk(d.other); walk(d.cancelled);
+    return map;
+  }
+  function maskFreeText(text, map) {
+    var out = String(text || '');
+    var keys = [];
+    if (map) for (var k in map) if (Object.prototype.hasOwnProperty.call(map, k) && k && k !== SELF) keys.push(k);
+    keys.sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < keys.length; i++) out = out.split(keys[i]).join(map[keys[i]]);
+    out = out.replace(/[가-힣]{3}/g, function (word, idx, all) {
+      var prev = idx > 0 ? all.charAt(idx - 1) : '';
+      var next = all.charAt(idx + 3) || '';
+      if (/[가-힣]/.test(prev) || /[가-힣]/.test(next)) return word;
+      if (word === SELF || STOP[word]) return word;
+      return maskSyllableName(word);
+    });
+    return out;
+  }
+  function addMonths(ym, delta) {
+    var m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+    if (!m) return '';
+    var idx = (Number(m[1]) * 12 + (Number(m[2]) - 1)) + (Number(delta) || 0);
+    var y = Math.floor(idx / 12), mo = idx % 12 + 1;
+    if (idx < 0) return '';
+    return y + '-' + (mo < 10 ? '0' : '') + mo;
+  }
+  function monthOf(v) {
+    var m = /^(\d{4})-(\d{2})$/.exec(clean(v));
+    if (!m) return '';
+    var mo = Number(m[2]);
+    if (mo < 1 || mo > 12) return '';
+    return m[1] + '-' + (mo < 10 ? '0' : '') + mo;
+  }
+  function ymLabel(ym) {
+    var m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+    if (!m) return '';
+    return Number(m[1]) + '년 ' + Number(m[2]) + '월';
+  }
+  function koDay(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return '';
+    return Number(m[2]) + '월 ' + Number(m[3]) + '일';
+  }
+  function pctText(part, whole) {
+    if (!whole) return '';
+    var s = (Math.round(part / whole * 1000) / 10).toFixed(1);
+    if (s.slice(-2) === '.0') s = s.slice(0, -2);
+    return s + '%';
+  }
+  function rulesFor(kind) {
+    var k = String(kind || '');
+    if (k.indexOf('아티스트리') >= 0) return ART;
+    if (k.indexOf('뉴트리') >= 0) return NUTRI;
+    return null;
+  }
+  function nextSop(row) {
+    var rules = rulesFor(row.kind);
+    var cycle = Number(row.cycle) || 0;
+    if (!rules || !cycle || !monthOf(row.started)) return null;
+    var hit = null;
+    for (var i = 0; i < rules.length; i++) if (rules[i].cycle >= cycle) { hit = rules[i]; break; }
+    if (!hit) return { done: true };
+    return { cycle: hit.cycle, text: hit.text, month: addMonths(row.started, hit.cycle - 1), kind: row.kind.indexOf('아티스트리') >= 0 ? '아티스트리' : '뉴트리라이트' };
+  }
+  function aclixInfo(row) {
+    var c = Number(row.cycle) || 0;
+    if (c > 24) return { amount: null, label: '24회차를 넘어 안내가 없어요', nextMonth: '', nextAmount: 0, nextCycle: 0 };
+    if (c < 2) {
+      return { amount: 0, label: '2회차부터 적립', nextMonth: monthOf(row.started) ? addMonths(row.started, 1) : '', nextAmount: 5000, nextCycle: 2, from: 0, to: 0 };
+    }
+    var cur = null;
+    for (var i = 0; i < ACLIX.length; i++) if (c >= ACLIX[i].from && c <= ACLIX[i].to) cur = ACLIX[i];
+    if (!cur) return { amount: 0, label: '', nextMonth: '', nextAmount: 0, nextCycle: 0 };
+    return {
+      amount: cur.amount, from: cur.from, to: cur.to,
+      nextCycle: cur.nextAt || 0,
+      nextAmount: cur.nextAmount || 0,
+      nextMonth: cur.nextAt && monthOf(row.started) ? addMonths(row.started, cur.nextAt - 1) : ''
+    };
+  }
+  function upcoming(d) {
+    var out = [];
+    (d.sop || []).forEach(function (r) {
+      var b = nextSop(r);
+      if (!b || b.done || !b.month) return;
+      out.push({ month: b.month, cycle: b.cycle, text: b.text, kind: b.kind, product: r.product || '', name: showName(r) });
+    });
+    out.sort(function (a, b) {
+      if (a.month !== b.month) return a.month < b.month ? -1 : 1;
+      if (a.cycle !== b.cycle) return a.cycle - b.cycle;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
+    return out;
+  }
+  function inferInScore(raw) {
+    if (raw && typeof raw.inScore === 'boolean') return raw.inScore;
+    if (raw && typeof raw.inGroup === 'boolean') return raw.inGroup;
+    var status = clean(raw && raw.status);
+    var blob = status + ' ' + clean(raw && raw.note);
+    if (status && status.indexOf('미결제') >= 0) return false;
+    if (/완료|이미 점수|점수에|그룹에 듦|이미 그룹/.test(blob)) return true;
+    return false;
+  }
+  function scored(r) { return typeof r.inScore === 'boolean' ? r.inScore : inferInScore(r); }
+  function nid(prefix) { return prefix + '-' + Math.random().toString(36).slice(2, 8); }
+  function clampDay(v) { var n = money(v); return n >= 1 && n <= 31 ? n : 0; }
+  function bvOf(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? Math.round(n) : null; }
+  function rowFrom(raw, kind) {
+    raw = raw || {};
+    var person = clean(raw.person);
+    var display = clean(raw.display);
+    if (!display || looksFull(display)) display = maskPerson(person);
+    if (display === person && maskPerson(person) !== person) display = maskPerson(person);
+    return {
+      id: clean(raw.id) || nid(kind),
+      person: person,
+      display: display || maskPerson(person),
+      product: clean(raw.product),
+      kind: clean(raw.kind),
+      cycle: Math.max(0, money(raw.cycle || raw.wasCycle)),
+      started: monthOf(raw.started),
+      payDay: clampDay(raw.payDay),
+      status: clean(raw.status),
+      inScore: inferInScore(raw),
+      amount: Math.max(0, money(raw.amount)),
+      pv: Math.max(0, money(raw.pv)),
+      bv: bvOf(raw.bv),
+      actualConsumer: clean(raw.actualConsumer),
+      upline: clean(raw.upline),
+      note: clean(raw.note),
+      wasCycle: Math.max(0, money(raw.wasCycle))
+    };
+  }
+  function emptyHome() { return { asOf: '', abo: '', personalPv: 0, personalBv: 0, groupPv: 0, groupBv: 0, note: '' }; }
+  function ensure(d) {
+    d = d || {};
+    if (!d.homepage) d.homepage = emptyHome();
+    var home = d.homepage;
+    if (home.asOf == null) home.asOf = '';
+    if (home.abo == null) home.abo = '';
+    if (home.note == null) home.note = '';
+    ['personalPv', 'personalBv', 'groupPv', 'groupBv'].forEach(function (k) { if (home[k] == null || home[k] === '') home[k] = 0; });
+    if (!Array.isArray(d.sop)) d.sop = [];
+    if (!Array.isArray(d.jangso)) d.jangso = [];
+    if (!Array.isArray(d.other)) d.other = [];
+    if (!Array.isArray(d.cancelled)) d.cancelled = [];
+    if (d.goalPv == null || d.goalPv === '') d.goalPv = 0;
+    if (!d.month) d.month = '';
+    if (!d.updated) d.updated = '';
+    return d;
+  }
+  function normalizeImport(j) {
+    j = j || {};
+    var home = j.homepage || {};
+    var d = {
+      updated: clean(j.updated),
+      month: monthOf(j.month),
+      goalPv: Math.max(0, money(j.goalPv)),
+      homepage: {
+        asOf: clean(home.asOf),
+        abo: clean(home.abo),
+        personalPv: Math.max(0, money(home.personalPv)),
+        personalBv: Math.max(0, money(home.personalBv)),
+        groupPv: Math.max(0, money(home.groupPv)),
+        groupBv: Math.max(0, money(home.groupBv)),
+        note: clean(home.note)
+      },
+      sop: (j.sop || []).map(function (r) { return rowFrom(r, 'sop'); }),
+      jangso: (j.jangso || []).map(function (r) { return rowFrom(r, 'jangso'); }),
+      other: (j.otherPurchases || j.other || []).map(function (r) { return rowFrom(r, 'other'); }),
+      cancelled: (j.cancelledThisMonth || j.cancelled || []).map(function (r) { return rowFrom(r, 'cancelled'); })
+    };
+    return d;
+  }
+  function isPvFile(j) {
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return false;
+    if (Array.isArray(j.layout) && j.sop == null && j.homepage == null && j.goalPv == null) return false;
+    return j.sop != null || j.jangso != null || j.otherPurchases != null || j.other != null || j.homepage != null || j.goalPv != null || j.cancelledThisMonth != null;
+  }
+  function isEmptyData(d) {
+    d = d || {};
+    var home = d.homepage || {};
+    return !(d.sop && d.sop.length) && !(d.jangso && d.jangso.length) && !(d.other && d.other.length) && !(d.cancelled && d.cancelled.length) && !money(d.goalPv) && !money(home.groupPv) && !money(home.personalPv);
+  }
+  function add(a, b) { return a + b; }
+  function pvOf(r) { return Math.max(0, money(r.pv)); }
+  function amountOf(r) { return Math.max(0, money(r.amount)); }
+  function summarize(d) {
+    d = ensure(d);
+    function sum(rows, fn) { return (rows || []).reduce(function (a, r) { return a + fn(r); }, 0); }
+    function bvSum(rows, onlyScore) {
+      var n = 0, missing = 0;
+      (rows || []).forEach(function (r) {
+        if (onlyScore && !scored(r)) return;
+        if (r.bv == null || r.bv === '') { missing++; return; }
+        n += money(r.bv);
+      });
+      return { sum: n, missing: missing };
+    }
+    var sopPv = sum(d.sop, pvOf), jangsoPv = sum(d.jangso, pvOf), otherPv = sum(d.other, pvOf);
+    var sopAmount = sum(d.sop, amountOf), jangsoAmount = sum(d.jangso, amountOf), otherAmount = sum(d.other, amountOf);
+    var sopBv = bvSum(d.sop, false);
+    var pending = function (r) { return !scored(r); };
+    var counted = function (r) { return !!scored(r); };
+    var pendingPv = sum(d.sop.filter(pending), pvOf) + sum(d.jangso.filter(pending), pvOf) + sum(d.other.filter(pending), pvOf);
+    var countedPv = sum(d.sop.filter(counted), pvOf) + sum(d.jangso.filter(counted), pvOf) + sum(d.other.filter(counted), pvOf);
+    var countedBv = bvSum([].concat(d.sop, d.jangso, d.other), true);
+    var groupPv = money(d.homepage.groupPv), groupBv = money(d.homepage.groupBv), goal = money(d.goalPv);
+    var allPv = sopPv + jangsoPv + otherPv;
+    var expected = groupPv + pendingPv;
+    return {
+      sopPv: sopPv, jangsoPv: jangsoPv, otherPv: otherPv, allPv: allPv,
+      sopAmount: sopAmount, jangsoAmount: jangsoAmount, otherAmount: otherAmount,
+      sopBv: sopBv.sum, sopBvMissing: sopBv.missing,
+      pendingPv: pendingPv, countedPv: countedPv, countedBv: countedBv.sum, countedBvMissing: countedBv.missing,
+      groupPv: groupPv, groupBv: groupBv, goal: goal, expected: expected,
+      gapNow: goal ? goal - groupPv : null, gapExpected: goal ? goal - expected : null
+    };
+  }
+  function splitCheck(rows, fn) {
+    var vals = (rows || []).map(fn);
+    var a = vals.reduce(add, 0);
+    var half = Math.ceil(vals.length / 2);
+    var b = vals.slice(0, half).reduce(add, 0) + vals.slice(half).reduce(add, 0);
+    return { ok: a === b, total: a, half: half, rest: vals.length - half, other: b };
+  }
+  function audit(d) {
+    d = ensure(d);
+    var s = summarize(d);
+    var checks = [];
+    function pushSplit(rows, fn, label) {
+      if (!rows.length) return;
+      var c = splitCheck(rows, fn);
+      checks.push({ ok: c.ok, text: label + ' ' + fmt(c.total) + ' = 앞 ' + c.half + '줄 + 뒤 ' + c.rest + '줄 ' + fmt(c.other) });
+    }
+    pushSplit(d.sop, pvOf, 'SOP PV');
+    pushSplit(d.sop, amountOf, 'SOP 금액');
+    pushSplit(d.jangso, pvOf, '장스오 PV');
+    pushSplit(d.jangso, amountOf, '장스오 금액');
+    pushSplit(d.other, pvOf, '기타 PV');
+    checks.push({ ok: s.countedPv === s.groupPv, text: '점수에 반영된 PV ' + fmt(s.countedPv) + ' = 홈페이지 그룹 PV ' + fmt(s.groupPv) });
+    checks.push({ ok: s.countedBv === s.groupBv, text: '점수에 반영된 BV ' + fmt(s.countedBv) + ' = 홈페이지 그룹 BV ' + fmt(s.groupBv) + (s.countedBvMissing ? ' · BV가 비어 있는 반영 줄 ' + s.countedBvMissing + '개' : '') });
+    checks.push({ ok: s.expected === s.groupPv + s.pendingPv && s.expected === s.allPv, text: '예상 그룹 PV ' + fmt(s.expected) + ' = 그룹 ' + fmt(s.groupPv) + ' + 아직 없는 PV ' + fmt(s.pendingPv) + ' = 전체 줄 PV ' + fmt(s.allPv) });
+    var ok = true;
+    for (var i = 0; i < checks.length; i++) if (!checks[i].ok) ok = false;
+    return { ok: ok, checks: checks, sum: s };
+  }
+  function differs(row) {
+    var a = clean(row.actualConsumer), p = clean(row.person);
+    return !!(a && p && a !== p);
+  }
+  function keepName(typed, storedPerson, storedDisplay) {
+    var t = clean(typed);
+    if (!t) return { person: '', display: '' };
+    var stored = clean(storedPerson);
+    var shown = clean(storedDisplay) || (stored ? maskPerson(stored) : '');
+    if (stored && (t === shown || t === maskPerson(stored) || t === stored)) {
+      var display = shown && !looksFull(shown) ? shown : maskPerson(stored);
+      if (stored === SELF || (stored.indexOf('&') >= 0 && stored.indexOf(SELF) >= 0)) display = stored;
+      if (clean(storedDisplay) === SELF) display = SELF;
+      return { person: stored, display: display || maskPerson(stored) };
+    }
+    var display2 = maskPerson(t);
+    if (t === SELF || (t.indexOf('&') >= 0 && t.indexOf(SELF) >= 0)) display2 = t;
+    return { person: t, display: display2 };
+  }
+  function keepText(typed, stored, map) {
+    var t = clean(typed);
+    var orig = stored == null ? '' : String(stored);
+    if (t === clean(maskFreeText(orig, map))) return orig;
+    return t;
+  }
+  function findRow(d, kind, id) {
+    var list = kind === 'sop' ? d.sop : kind === 'jangso' ? d.jangso : kind === 'other' ? d.other : kind === 'cancelled' ? d.cancelled : null;
+    if (!list) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return { list: list, index: i, row: list[i] };
+    return null;
+  }
+  function inputVal(fm, name) {
+    var el = fm.elements.namedItem(name);
+    return el ? el.value : '';
+  }
+  function checked(fm, name) {
+    var el = fm.elements.namedItem(name);
+    return !!(el && el.checked);
+  }
+
+  function viewHtml(d, h) {
+    d = ensure(d);
+    var s = summarize(d);
+    var report = audit(d);
+    var map = nameMap(d);
+    var benefits = upcoming(d);
+    var goal = s.goal, group = s.groupPv;
+    var pct = pctText(group, goal);
+    var bar = goal ? Math.max(0, Math.min(100, group / goal * 100)) : 0;
+    var asOf = koDay(d.homepage.asOf);
+    var month = ymLabel(d.month);
+    var empty = isEmptyData(d);
+    var html = '';
+    html += '<div class="pv-actions"><label class="btn small primary">JSON 가져오기<input type="file" accept="application/json,.json" data-pv-file hidden></label><button type="button" class="btn small" data-pv="export">이 카드 JSON 내보내기</button></div>';
+    html += '<p class="data-note">' + (empty
+      ? '위 「JSON 가져오기」로 이번 달 파일을 고르면 목표·그룹 PV·회차가 채워져요. 가져온 뒤 화면에서 고치고 저장하면 이 브라우저에만 남고, 설정·백업 내보내기에도 같이 들어가요.'
+      : '숫자를 고친 뒤 저장하면 이 브라우저에만 남아요. 다른 기기는 설정·백업의 JSON, 또는 이 카드 내보내기 파일을 가져오세요.') + '</p>';
+    html += '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div><div class="small muted">' + h(month || '이번 달') + ' 그룹 PV' + (asOf ? ' · ' + h(asOf) + ' 기준' : '') + '</div><div class="metric-value">' + fmt(group) + '<small>PV</small></div></div>';
+    html += '<div class="small">' + (goal ? '목표 <b>' + fmt(goal) + '</b> PV 대비 <b>' + h(pct) + '</b><br>지금 목표까지 <b>' + fmt(s.gapNow) + '</b> PV' : '목표를 적으면 대비가 나와요.') + '</div></div>';
+    if (goal) html += '<div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
+    html += '<div class="pv-kpis"><div>개인 PV<b>' + fmt(d.homepage.personalPv) + '</b></div><div>개인 BV<b>' + fmt(d.homepage.personalBv) + '</b></div><div>그룹 BV<b>' + fmt(d.homepage.groupBv) + '</b></div><div>기준일<b>' + h(asOf || '—') + '</b></div></div>';
+    if (clean(d.homepage.abo)) html += '<p class="small" style="margin-top:8px">계정 <b>' + h(maskPerson(d.homepage.abo)) + '</b></p>';
+    if (clean(d.homepage.note)) html += '<p class="data-note">' + h(maskFreeText(d.homepage.note, map)) + '</p>';
+
+    html += '<div class="pv-box"><div class="small muted">남은 스마트 오더·장스오가 예정대로 결제되면</div><div class="metric-value" style="font-size:26px">' + fmt(s.expected) + '<small>PV</small></div>';
+    html += '<div class="small">' + (goal ? '그때 목표까지 <b>' + fmt(s.gapExpected) + '</b> PV' : '아직 없는 자동결제 PV ' + fmt(s.pendingPv)) + '</div>';
+    html += '<p class="data-note">예상 그룹 PV는 오늘 그룹 PV에, 아직 점수에 없는 자동결제만 더한 값이에요. 이미 반영된 결제·기타 구매는 다시 더하지 않아요. 해지한 건은 빼요. 장스오 구성은 매달 바뀔 수 있어요.</p></div>';
+
+    html += '<h3 class="pv-h">다음 SOP 혜택</h3>';
+    html += '<p class="small muted">초이스Mini_VOL13 p.3 · 뉴트리라이트는 6회차 50% 제품 할인, 12·18·24회차 제품 무료 증정. 아티스트리는 6·12회차 제품 무료 증정. 회차와 시작월로 계산했고, 가까운 달부터예요. 혜택은 바뀔 수 있으니 한국암웨이 홈페이지를 확인하세요.</p>';
+    if (!benefits.length) html += '<p class="empty">스마트 오더를 넣으면 다음 혜택 월이 여기 나와요.</p>';
+    else {
+      var firstMonth = benefits[0].month;
+      benefits.forEach(function (b) {
+        html += '<div class="pv-row"><div class="pv-top"><span class="chip ' + (b.month === firstMonth ? 'green' : 'gray') + '">' + h(ymLabel(b.month)) + '</span><strong>' + h(b.name) + '</strong><span class="small">' + h(b.product) + '</span></div>';
+        html += '<div class="pv-meta">' + h(b.kind) + ' SOP · <b>' + b.cycle + '회차 ' + h(b.text) + '</b></div></div>';
+      });
+    }
+
+    html += '<h3 class="pv-h">장스오 A Cliks Money</h3>';
+    html += '<p class="small muted">장스오는 제품 6개월 할인이 아니에요. 유지 기간별 A Cliks Money예요. 2~5회차 5,000원, 6~11회차 10,000원, 12~24회차 15,000원. 구성은 매달 바뀔 수 있어요.</p>';
+    if (!d.jangso.length) html += '<p class="empty">장스오가 없어요.</p>';
+    d.jangso.forEach(function (r) {
+      var a = aclixInfo(r);
+      html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong><span class="chip gray">' + (Number(r.cycle) || 0) + '회차</span></div><div class="pv-meta">';
+      if (a.amount) html += '지금 <b>' + fmt(a.amount) + '원</b>';
+      else html += h(a.label || '적립 없음');
+      if (a.from) html += ' · ' + a.from + '~' + a.to + '회차 구간';
+      if (a.nextCycle && a.nextMonth) html += ' · ' + a.nextCycle + '회차(' + h(ymLabel(a.nextMonth)) + ')부터 ' + fmt(a.nextAmount) + '원';
+      else if (a.amount && !a.nextCycle) html += ' · 이 구간 다음 안내는 없어요';
+      html += '</div></div>';
+    });
+
+    html += '<h3 class="pv-h">사람별 회차</h3>';
+    html += sectionHtml(d, h, map, 'sop', '스마트 오더 SOP');
+    html += sectionHtml(d, h, map, 'jangso', '장스오');
+    html += sectionHtml(d, h, map, 'other', '자동결제 외 구매');
+    if (d.cancelled.length) {
+      html += '<h3 class="pv-h">이번 달 해지 · 예상에서 제외</h3>';
+      d.cancelled.forEach(function (r) {
+        html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong><span class="small">' + h(r.product || '') + '</span><button type="button" class="btn small" data-pv="drop" data-kind="cancelled" data-id="' + h(r.id) + '">목록에서 지우기</button></div>';
+        html += '<div class="pv-meta">해지 당시 ' + (r.wasCycle || r.cycle || 0) + '회차' + (r.note ? ' · ' + h(maskFreeText(r.note, map)) : '') + '</div></div>';
+      });
+    }
+
+    html += giftHtml(d, h);
+    html += '<p class="small ' + (report.ok ? 'check-ok' : 'check-bad') + '">' + (report.ok ? '✓ 검산 맞음' : '✗ 검산 안 맞음') + ' · 반영된 PV ' + fmt(s.countedPv) + (s.countedPv === s.groupPv ? ' = ' : ' ≠ ') + '그룹 PV ' + fmt(s.groupPv) + ' · 예상 ' + fmt(s.expected) + ' = 그룹 + 아직 없는 PV</p>';
+    html += '<details class="fold"><summary>검산 자세히</summary>' + report.checks.map(function (c) {
+      return '<p class="small ' + (c.ok ? 'check-ok' : 'check-bad') + '">' + (c.ok ? '✓ ' : '✗ ') + h(c.text) + '</p>';
+    }).join('') + '<p class="data-note">줄 PV를 하나씩 더한 값과, 줄을 앞뒤로 나눠 다시 더한 값이 같은지 봐요. 홈페이지 그룹 PV·BV는 이미 점수에 반영된 줄의 합과 같아야 해요. BV가 비어 있는 장스오는 그 합에서 빠져요.</p></details>';
+
+    html += '<details class="fold"><summary>한 줄 추가</summary>' + formHtml(h, 'add', 'sop', {
+      id: '', person: '', display: '', product: '', kind: '뉴트리라이트', cycle: '', started: d.month || '', payDay: '', status: '미결제', inScore: false, amount: '', pv: '', bv: '', actualConsumer: '', upline: '', note: ''
+    }, true, map) + '</details>';
+    html += '<details class="fold"><summary>목표·홈페이지 점수 고치기</summary>' + homeForm(d, h, map) + '</details>';
+    html += '<p class="data-note">고객 이름은 성을 두고 나머지는 초성만 보여요. 본인과, 본인이 들어간 계정 표기는 그대로예요. * 로만 적힌 이름은 풀네임을 모르므로 그대로 둬요. 새로 입력한 이름도 저장은 되지만 화면에는 같은 규칙으로 나와요. 실제 고객 파일은 공개 저장소에 올리지 마세요.</p>';
+    return html;
+  }
+
+  function sectionHtml(d, h, map, kind, title) {
+    var list = d[kind] || [];
+    var html = '<h3 class="pv-h">' + h(title) + ' <span class="muted" style="font-weight:600">' + list.length + '</span></h3>';
+    if (!list.length) return html + '<p class="empty">아직 없어요.</p>';
+    list.forEach(function (r) {
+      if (ui.edit === kind + ':' + r.id) { html += formHtml(h, 'edit', kind, r, false, map); return; }
+      var benefit = kind === 'sop' ? nextSop(r) : null;
+      var ax = kind === 'jangso' ? aclixInfo(r) : null;
+      html += '<div class="pv-row"><div class="pv-top"><strong>' + h(showName(r)) + '</strong>';
+      html += '<span class="small">' + h(r.product || (kind === 'jangso' ? '장스오' : kind === 'other' ? '기타 구매' : '')) + '</span>';
+      html += scored(r) ? '<span class="chip green">점수에 반영</span>' : '<span class="chip amber">아직 반영 전</span>';
+      if (differs(r)) html += '<span class="chip">실제 소비 ' + h(maskPerson(r.actualConsumer)) + '</span>';
+      html += '</div><div class="pv-meta">';
+      if (Number(r.cycle)) html += '<b>' + Number(r.cycle) + '회차</b> · ';
+      if (r.started) html += '시작 ' + h(r.started) + ' · ';
+      if (r.payDay) html += '결제일 ' + Number(r.payDay) + '일 · ';
+      if (r.status) html += h(r.status);
+      html += '</div><div class="pv-meta">';
+      if (r.amount) html += '금액 <b>' + fmt(r.amount) + '원</b> · ';
+      html += 'PV <b>' + fmt(r.pv) + '</b>';
+      html += ' · BV <b>' + (r.bv == null || r.bv === '' ? '—' : fmt(r.bv)) + '</b>';
+      if (ax && ax.amount) html += ' · A Cliks <b>' + fmt(ax.amount) + '원</b>';
+      html += '</div>';
+      if (benefit && benefit.month) html += '<div class="pv-meta">다음 혜택 <b>' + h(ymLabel(benefit.month)) + ' · ' + benefit.cycle + '회차 ' + h(benefit.text) + '</b></div>';
+      else if (benefit && benefit.done) html += '<div class="pv-meta">안내된 회차 혜택은 여기까지예요.</div>';
+      if (r.upline) html += '<div class="pv-meta">상위 ' + h(maskPerson(r.upline)) + '</div>';
+      if (r.note) html += '<div class="pv-meta">' + h(maskFreeText(r.note, map)) + '</div>';
+      html += '<div class="pv-actions"><button type="button" class="btn small" data-pv="edit" data-kind="' + kind + '" data-id="' + h(r.id) + '">고치기</button>';
+      if (kind === 'sop' || kind === 'jangso') html += '<button type="button" class="btn small" data-pv="cancel" data-kind="' + kind + '" data-id="' + h(r.id) + '">이번 달 해지</button>';
+      html += '<button type="button" class="btn small danger" data-pv="drop" data-kind="' + kind + '" data-id="' + h(r.id) + '">빼기</button></div></div>';
+    });
+    return html;
+  }
+
+  function formHtml(h, mode, kind, r, isAdd, map) {
+    var showPerson = isAdd ? '' : showName(r);
+    var showActual = (!isAdd && differs(r)) ? maskPerson(r.actualConsumer) : '';
+    var showUp = !isAdd && r.upline ? maskPerson(r.upline) : '';
+    var showNote = !isAdd && r.note ? maskFreeText(r.note, map || {}) : '';
+    var html = '<form class="pv-form" data-pv-form="' + mode + '" data-kind="' + h(kind) + '" data-id="' + h(r.id || '') + '">';
+    if (isAdd) {
+      html += '<label>구분<select name="kindPick"><option value="sop">스마트 오더 SOP</option><option value="jangso">장스오</option><option value="other">자동결제 외 구매</option></select></label>';
+    }
+    html += '<label>이름<input name="person" maxlength="40" autocomplete="off" value="' + h(showPerson) + '" placeholder="이름" required></label>';
+    html += '<label>제품<input name="product" maxlength="80" value="' + h(r.product || '') + '" placeholder="제품"></label>';
+    if (isAdd || kind === 'sop') {
+      html += '<label>SOP 종류<select name="kind"><option value="뉴트리라이트"' + ((r.kind || '뉴트리라이트').indexOf('아티스트리') < 0 ? ' selected' : '') + '>뉴트리라이트</option><option value="아티스트리"' + ((r.kind || '').indexOf('아티스트리') >= 0 ? ' selected' : '') + '>아티스트리</option></select></label>';
+    }
+    html += '<label>이번 달 회차<input name="cycle" type="number" min="0" max="120" step="1" value="' + (r.cycle ? h(String(r.cycle)) : '') + '"></label>';
+    html += '<label>시작월<input name="started" type="month" value="' + h(r.started || '') + '"></label>';
+    html += '<label>결제일<input name="payDay" type="number" min="1" max="31" step="1" value="' + (r.payDay ? h(String(r.payDay)) : '') + '" placeholder="일"></label>';
+    html += '<label>결제 상태<input name="status" maxlength="40" value="' + h(r.status || '') + '" placeholder="미결제"></label>';
+    html += '<label>금액(원)<input name="amount" type="number" min="0" step="1" value="' + (r.amount ? h(String(r.amount)) : '') + '"></label>';
+    html += '<label>PV<input name="pv" type="number" min="0" step="1" value="' + (r.pv ? h(String(r.pv)) : '') + '"></label>';
+    html += '<label>BV<input name="bv" type="number" min="0" step="1" value="' + (r.bv == null || r.bv === '' ? '' : h(String(r.bv))) + '" placeholder="없으면 비움"></label>';
+    html += '<label>실제 소비<input name="actual" maxlength="40" autocomplete="off" value="' + h(showActual) + '" placeholder="주문자와 같으면 비움"></label>';
+    html += '<label>상위<input name="upline" maxlength="40" autocomplete="off" value="' + h(showUp) + '"></label>';
+    html += '<label class="wide">메모<input name="note" maxlength="200" value="' + h(showNote) + '"></label>';
+    html += '<label class="inline wide"><input type="checkbox" name="inScore"' + (r.inScore ? ' checked' : '') + '> 이미 그룹 점수에 반영됨</label>';
+    html += '<div class="pv-actions wide"><button class="btn small primary" type="submit">' + (isAdd ? '추가' : '저장') + '</button>';
+    if (!isAdd) html += '<button type="button" class="btn small" data-pv="close">닫기</button>';
+    html += '</div><p class="data-note wide">이미 홈페이지 그룹 점수에 들어 있으면 체크하세요. 체크하지 않으면 예상 그룹 PV에 더해져요. 이름은 적어도 화면에는 성+초성만 나와요.</p></form>';
+    return html;
+  }
+
+  function homeForm(d, h, map) {
+    var home = d.homepage;
+    return '<form class="pv-form" data-pv-form="home"><label>해당 월<input name="month" type="month" value="' + h(d.month || '') + '"></label><label>총 PV 목표<input name="goalPv" type="number" min="0" step="1" value="' + h(String(money(d.goalPv))) + '"></label><label>기준일<input name="asOf" type="date" value="' + h(home.asOf || '') + '"></label><label>계정 표기<input name="abo" maxlength="40" value="' + h(home.abo || '') + '" placeholder="본인 표기"></label><label>개인 PV<input name="personalPv" type="number" min="0" step="1" value="' + h(String(money(home.personalPv))) + '"></label><label>개인 BV<input name="personalBv" type="number" min="0" step="1" value="' + h(String(money(home.personalBv))) + '"></label><label>그룹 PV<input name="groupPv" type="number" min="0" step="1" value="' + h(String(money(home.groupPv))) + '"></label><label>그룹 BV<input name="groupBv" type="number" min="0" step="1" value="' + h(String(money(home.groupBv))) + '"></label><label class="wide">메모<input name="note" maxlength="200" value="' + h(maskFreeText(home.note || '', map || {})) + '"></label><div class="pv-actions wide"><button class="btn small primary" type="submit">저장</button></div></form>';
+  }
+
+  function giftHtml(d, h) {
+    var hits = [];
+    function take(list, label) {
+      (list || []).forEach(function (r) {
+        var c = Number(r.cycle) || 0;
+        if (c > 0 && c % 6 === 0) hits.push(showName(r) + ' · ' + (r.product || label) + ' ' + c + '회차');
+      });
+    }
+    take(d.sop, 'SOP');
+    take(d.jangso, '장스오');
+    var html = '<h3 class="pv-h">참고 · 6개월 감사 선물</h3><p class="data-note">장기고객에게 6개월마다 감사 선물을 보내는 일은 아직 고려 중이에요. 정해서 보내거나 체크하는 기능은 없어요. 이번 달 회차가 6의 배수인 주문만 적어 둡니다.</p>';
+    if (!hits.length) html += '<p class="small muted">이번 달에는 6·12·18·24회차인 주문이 없어요.</p>';
+    else hits.forEach(function (line) { html += '<p class="small">' + h(line) + '</p>'; });
+    return html;
+  }
+
+  function applyRow(d, kind, existing, fm, map) {
+    var pick = kind;
+    if (!existing && fm.elements.namedItem('kindPick')) pick = inputVal(fm, 'kindPick') || 'sop';
+    var names = keepName(inputVal(fm, 'person'), existing ? existing.person : '', existing ? (existing.display || showName(existing)) : '');
+    if (!names.person) return null;
+    var actualTyped = inputVal(fm, 'actual');
+    var actual = actualTyped ? keepName(actualTyped, existing ? existing.actualConsumer : '', existing && differs(existing) ? maskPerson(existing.actualConsumer) : '') : { person: names.person, display: '' };
+    var up = keepName(inputVal(fm, 'upline'), existing ? existing.upline : '', existing && existing.upline ? maskPerson(existing.upline) : '');
+    var row = {
+      id: existing && existing.id ? existing.id : nid(pick),
+      person: names.person,
+      display: names.display || maskPerson(names.person),
+      product: clean(inputVal(fm, 'product')),
+      kind: pick === 'sop' ? (inputVal(fm, 'kind') || '뉴트리라이트') : (pick === 'jangso' ? '장스오' : '기타'),
+      cycle: Math.max(0, money(inputVal(fm, 'cycle'))),
+      started: monthOf(inputVal(fm, 'started')),
+      payDay: clampDay(inputVal(fm, 'payDay')),
+      status: clean(inputVal(fm, 'status')),
+      inScore: checked(fm, 'inScore'),
+      amount: Math.max(0, money(inputVal(fm, 'amount'))),
+      pv: Math.max(0, money(inputVal(fm, 'pv'))),
+      bv: clean(inputVal(fm, 'bv')) === '' ? null : Math.max(0, money(inputVal(fm, 'bv'))),
+      actualConsumer: actual.person && actual.person !== names.person ? actual.person : names.person,
+      upline: up.person,
+      note: keepText(inputVal(fm, 'note'), existing ? existing.note : '', map),
+      wasCycle: 0
+    };
+    if (!differs({ person: names.person, actualConsumer: row.actualConsumer })) row.actualConsumer = names.person;
+    return { pick: pick, row: row };
+  }
+
+  function exportObj(d) {
+    function pub(r) {
+      return {
+        person: r.person, display: r.display || maskPerson(r.person), product: r.product, kind: r.kind,
+        cycle: r.cycle, started: r.started, payDay: r.payDay, status: r.status, inScore: !!r.inScore,
+        amount: r.amount, pv: r.pv, bv: r.bv == null ? null : r.bv,
+        actualConsumer: r.actualConsumer, upline: r.upline, note: r.note
+      };
+    }
+    return {
+      updated: d.updated, month: d.month, goalPv: money(d.goalPv),
+      homepage: {
+        asOf: d.homepage.asOf, abo: d.homepage.abo,
+        personalPv: money(d.homepage.personalPv), personalBv: money(d.homepage.personalBv),
+        groupPv: money(d.homepage.groupPv), groupBv: money(d.homepage.groupBv), note: d.homepage.note
+      },
+      sop: (d.sop || []).map(pub),
+      jangso: (d.jangso || []).map(pub),
+      otherPurchases: (d.other || []).map(pub),
+      cancelledThisMonth: (d.cancelled || []).map(function (r) {
+        return { person: r.person, display: r.display || maskPerson(r.person), product: r.product, wasCycle: r.wasCycle || r.cycle, note: r.note };
+      })
+    };
+  }
+
+  Dashboard.registerModule({
+    id: 'pv',
+    title: '이번 달 PV',
+    icon: 'target',
+    size: 'full',
+    description: '이번 달 그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 숫자는 비어 있고, JSON을 가져오면 이 브라우저에만 저장돼요.',
+    defaults: function () {
+      var g = Dashboard.seoulParts(new Date());
+      var d = ensure({});
+      d.month = g.year + '-' + g.month;
+      return d;
+    },
+    metric: function (ctx) {
+      var d = ensure(ctx.data || {});
+      var s = summarize(d);
+      return {
+        label: '이번 달 그룹 PV',
+        value: fmt(s.groupPv),
+        unit: 'PV',
+        note: s.goal ? ('목표 ' + fmt(s.goal) + ' 대비 ' + pctText(s.groupPv, s.goal)) : '목표를 적거나 JSON을 가져오세요'
+      };
+    },
+    render: function (el, ctx) {
+      var d = ensure(ctx.data);
+      var h = ctx.h;
+      el.innerHTML = viewHtml(d, h);
+      function onClick(e) {
+        var t = e.target.closest('[data-pv]');
+        if (!t || t.tagName === 'INPUT') return;
+        var act = t.getAttribute('data-pv');
+        if (act === 'edit') { ui.edit = t.getAttribute('data-kind') + ':' + t.getAttribute('data-id'); ctx.rerender(); return; }
+        if (act === 'close') { ui.edit = ''; ctx.rerender(); return; }
+        if (act === 'export') { exportCard(d, ctx); return; }
+        if (act === 'drop') {
+          var found = findRow(d, t.getAttribute('data-kind'), t.getAttribute('data-id'));
+          if (!found) return;
+          found.list.splice(found.index, 1);
+          ui.edit = '';
+          d.updated = ctx.today();
+          ctx.save(d);
+          return;
+        }
+        if (act === 'cancel') {
+          var hit = findRow(d, t.getAttribute('data-kind'), t.getAttribute('data-id'));
+          if (!hit) return;
+          if (!confirm('이 주문을 이번 달 해지로 옮길까요? 예상 PV에서는 빠져요.')) return;
+          var row = hit.row;
+          hit.list.splice(hit.index, 1);
+          d.cancelled.push({
+            id: nid('cancelled'), person: row.person, display: row.display || maskPerson(row.person),
+            product: row.product, kind: row.kind, cycle: row.cycle, wasCycle: row.cycle, started: row.started,
+            payDay: row.payDay, status: '해지', inScore: false, amount: row.amount, pv: row.pv, bv: row.bv,
+            actualConsumer: row.actualConsumer, upline: row.upline, note: row.note
+          });
+          ui.edit = '';
+          d.updated = ctx.today();
+          ctx.save(d);
+        }
+      }
+      function onSubmit(e) {
+        var f = e.target;
+        if (!f || !f.getAttribute || !f.getAttribute('data-pv-form')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var mode = f.getAttribute('data-pv-form');
+        if (mode === 'home') {
+          d.month = monthOf(inputVal(f, 'month')) || d.month;
+          d.goalPv = Math.max(0, money(inputVal(f, 'goalPv')));
+          d.homepage.asOf = clean(inputVal(f, 'asOf'));
+          d.homepage.abo = clean(inputVal(f, 'abo'));
+          d.homepage.personalPv = Math.max(0, money(inputVal(f, 'personalPv')));
+          d.homepage.personalBv = Math.max(0, money(inputVal(f, 'personalBv')));
+          d.homepage.groupPv = Math.max(0, money(inputVal(f, 'groupPv')));
+          d.homepage.groupBv = Math.max(0, money(inputVal(f, 'groupBv')));
+          d.homepage.note = keepText(inputVal(f, 'note'), d.homepage.note, nameMap(d));
+          d.updated = ctx.today();
+          ctx.save(d);
+          ctx.toast('점수와 목표를 저장했어요');
+          return;
+        }
+        var kind = f.getAttribute('data-kind');
+        var existing = null;
+        if (mode === 'edit') {
+          var found = findRow(d, kind, f.getAttribute('data-id'));
+          if (!found) return;
+          existing = found.row;
+        }
+        var applied = applyRow(d, kind, existing, f, nameMap(d));
+        if (!applied) { ctx.toast('이름을 적어 주세요'); return; }
+        if (mode === 'edit') {
+          var at = findRow(d, kind, existing.id);
+          if (!at) return;
+          if (applied.pick !== kind) {
+            at.list.splice(at.index, 1);
+            d[applied.pick].push(applied.row);
+          } else at.list[at.index] = applied.row;
+          ui.edit = '';
+        } else d[applied.pick].push(applied.row);
+        d.updated = ctx.today();
+        ctx.save(d);
+        ctx.toast(mode === 'edit' ? '고친 내용을 저장했어요' : '한 줄을 더했어요');
+      }
+      function onChange(e) {
+        var input = e.target;
+        if (!input || !input.hasAttribute || !input.hasAttribute('data-pv-file')) return;
+        var file = input.files && input.files[0];
+        input.value = '';
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var j = JSON.parse(reader.result);
+            if (!isPvFile(j)) { ctx.toast('이 파일은 이번 달 PV JSON이 아니에요. 설정·백업 파일은 설정 화면에서 가져오세요'); return; }
+            if (!isEmptyData(d) && !confirm('이 카드의 이번 달 PV를 파일 내용으로 바꿀까요? 이 브라우저에만 저장돼요.')) return;
+            var next = normalizeImport(j);
+            if (!next.month) next.month = d.month;
+            ui.edit = '';
+            ctx.save(next);
+            ctx.toast('이번 달 PV를 가져왔어요');
+          } catch (err) { ctx.toast('JSON을 읽지 못했어요'); }
+        };
+        reader.readAsText(file);
+      }
+      el.addEventListener('click', onClick);
+      el.addEventListener('submit', onSubmit);
+      el.addEventListener('change', onChange);
+      ctx.onCleanup(function () {
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('submit', onSubmit);
+        el.removeEventListener('change', onChange);
+      });
+    }
+  });
+
+  function exportCard(d, ctx) {
+    var blob = new Blob([JSON.stringify(exportObj(ensure(d)), null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pv-' + (ensure(d).month || ctx.today()).replace(/-/g, '') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    ctx.toast('이 카드 JSON을 내보냈어요. 공개 저장소에는 올리지 마세요');
+  }
+
+  var api = {
+    maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
+    nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, ensure: ensure, SELF: SELF
+  };
+  if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
+})();

@@ -12,7 +12,7 @@
  * 시각은 한국 시간(Asia/Seoul), 24시간제예요.
  */
 window.DASHBOARD_CONFIG = {
-  version: 3,
+  version: 4,
 
   // 브라우저 탭 제목
   title: '은조님 대시보드',
@@ -30,6 +30,7 @@ window.DASHBOARD_CONFIG = {
     { id: 'weather',   on: true,  size: 'full', settings: { place: 'dongsak' } },   // 평택 동삭동
     { id: 'routine',   on: true,  size: 'half' },
     { id: 'news',      on: true,  size: 'half', settings: { category: 'general', feed: 'yna', count: 8 } },  // 연합뉴스. category: general | economy | it
+    { id: 'pv',        on: true,  size: 'full' },   // 이번 달 사업 PV. 숫자는 비어 있고, 카드에서 JSON을 가져오면 이 브라우저에만 저장
 
     // ── 일정·기록 ──
     { id: 'calendar',  on: true,  size: 'full' },
