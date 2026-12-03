@@ -153,7 +153,7 @@
     state.layout.forEach(function (item) {
       var def = registry[item.type]; if (!def) return;
       var on = r.page === 'm' && r.uid === item.uid;
-      links += '<a class="nav-link ' + (on ? 'active' : '') + '" href="#/m/' + h(item.uid) + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(def.icon) + '<span class="nav-text">' + h(itemTitle(item)) + '</span></a>';
+      links += '<a class="nav-link nav-mod nav-mod-' + h(item.type) + (on ? ' active' : '') + '" href="#/m/' + h(item.uid) + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(def.icon) + '<span class="nav-text">' + h(itemTitle(item)) + '</span></a>';
     });
     return links;
   }
@@ -219,7 +219,11 @@
   function shellHtml() {
     var r = route(), p = state.profile;
     var first = function (type) { var it = state.layout.find(function (i) { return i.type === type; }); return it ? '#/m/' + it.uid : '#/home'; };
-    var mob = [['#/home', 'home', '홈', r.page === 'home'], [first('routine'), 'routine', '루틴', r.page === 'm' && /^routine/.test(r.uid || '')], [first('todo'), 'check', '할 일', r.page === 'm' && /^todo/.test(r.uid || '')]];
+    var mob = [
+      ['#/home', 'home', '홈', r.page === 'home', ''],
+      [first('routine'), 'routine', '루틴', r.page === 'm' && /^routine/.test(r.uid || ''), 'routine'],
+      [first('todo'), 'check', '할 일', r.page === 'm' && /^todo/.test(r.uid || ''), 'todo']
+    ];
     return '<div class="shell">' +
       '<aside class="sidebar" aria-label="주 메뉴">' + brandHtml() +
         '<button class="side-search" data-action="picker">' + icon('search') + '<span>모듈 찾기·추가</span><kbd>⌘K</kbd></button>' +
@@ -231,7 +235,10 @@
         '<a class="next-bar" id="next-bar" href="#/home" aria-live="polite">' + nextBarHtml() + '</a>' +
         '<main id="main" class="main" tabindex="-1"></main></div>' +
       '<nav class="mobile-nav" aria-label="모바일 메뉴">' +
-        mob.map(function (m) { return '<a href="' + m[0] + '" class="' + (m[3] ? 'active' : '') + '">' + icon(m[1]) + '<span>' + m[2] + '</span></a>'; }).join('') +
+        mob.map(function (m) {
+          var cls = ((m[4] ? 'nav-mod nav-mod-' + m[4] : '') + (m[3] ? ' active' : '')).trim();
+          return '<a href="' + m[0] + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + icon(m[1]) + '<span>' + m[2] + '</span></a>';
+        }).join('') +
         '<button data-action="picker">' + icon('plus') + '<span>모듈 추가</span></button>' +
         '<a href="#/settings" class="' + (r.page === 'settings' ? 'active' : '') + '">' + icon('settings') + '<span>설정</span></a>' +
       '</nav></div>';
@@ -281,7 +288,7 @@
       (items.length ? '<div class="grid ' + (editing ? 'editing' : '') + '">' + items.map(function (i) { return cardHtml(i, false); }).join('') + '</div>' : '<div class="empty">아직 모듈이 없어요. <button class="btn primary small" data-action="picker">모듈 추가</button></div>') +
       footerHtml();
   }
-  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '은조님 대시보드') + ' · 처음 보이는 일정과 숫자는 예시예요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간(Asia/Seoul) · 24시간</span></footer>'; }
+  function footerHtml() { return '<footer class="footer"><span>' + h(CFG.siteName || '은조님 대시보드') + ' · 루틴은 2026.11.28 하루일과 · 뉴스는 아침 합본 브리핑 · 캘린더 일정·회의 노트·프로젝트·매출은 예시이거나 비어 있어요</span><span>내 데이터는 이 기기 브라우저(localStorage)에만 저장 · 한국 시간(Asia/Seoul) · 24시간</span></footer>'; }
 
   function settingsHtml() {
     var p = state.profile;

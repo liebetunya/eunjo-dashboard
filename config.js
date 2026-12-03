@@ -12,7 +12,7 @@
  * 시각은 한국 시간(Asia/Seoul), 24시간제예요.
  */
 window.DASHBOARD_CONFIG = {
-  version: 6,
+  version: 7,
 
   // 브라우저 탭 제목
   title: '은조님 대시보드',
@@ -23,13 +23,13 @@ window.DASHBOARD_CONFIG = {
   profile: { name: '은조', role: '생활의기준' },
 
   // 홈 화면 맨 위 안내 (짧은 개인 메모)
-  intro: '은조님의 하루를 한눈에 모아 둔 화면이에요. 처음 보이는 일정·숫자·프로젝트는 <b>예시</b>이고, 직접 적은 내용은 <b>이 브라우저에만</b> 저장돼요.',
+  intro: '은조님의 하루를 한눈에 모아 둔 화면이에요. 루틴은 <b>2026.11.28 하루일과</b>이고, 뉴스는 그날 아침 <b>합본 브리핑</b>이에요. 캘린더에 적은 일정, 회의 노트, 프로젝트, 매출·KPI는 아직 예시이거나 비어 있어요. 직접 적은 내용은 <b>이 브라우저에만</b> 저장돼요.',
 
   modules: [
     // ── 먼저 보이는 3가지: 날씨 · 루틴 · 뉴스 ──
     { id: 'weather',   on: true,  size: 'full', settings: { place: 'dongsak' } },   // 평택 동삭동
     { id: 'routine',   on: true,  size: 'half' },
-    { id: 'news',      on: true,  size: 'half', settings: { category: 'general', feed: 'yna', count: 8 } },  // 연합뉴스. category: general | economy | it
+    { id: 'news',      on: true,  size: 'half', settings: { view: 'briefing', category: 'general', feed: 'yna', count: 8 } },  // 기본은 data/briefing.json. RSS는 카드 아래 접힘. category: general | economy | it
     { id: 'pv',        on: true,  size: 'full' },   // 이번 달 사업 PV. 숫자는 비어 있고, 카드에서 JSON을 가져오면 이 브라우저에만 저장
 
     // ── 일정·기록 ──
