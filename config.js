@@ -44,6 +44,7 @@ window.DASHBOARD_CONFIG = {
     // ── 도구 ──
     { id: 'links',     on: true,  size: 'half' },
     { id: 'memo',      on: true,  size: 'half' },
+    { id: 'qa',        on: true,  size: 'full' },   // Q&A 정리. 본 영상 체크는 이 브라우저에만
     { id: 'clock',     on: false, size: 'half' },
     { id: 'expenses',  on: false, size: 'half' },
     { id: 'pomodoro',  on: false, size: 'half' }
