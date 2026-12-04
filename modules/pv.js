@@ -290,6 +290,7 @@
       updated: clean(j.updated),
       month: monthOf(j.month),
       goalPv: Math.max(0, money(j.goalPv)),
+      goalSop: readSopGoal(j),
       homepage: {
         asOf: clean(home.asOf),
         abo: clean(home.abo),
@@ -354,6 +355,19 @@
     return !(d.sop && d.sop.length) && !(d.jangso && d.jangso.length) && !(d.other && d.other.length) && !(d.cancelled && d.cancelled.length) && !money(d.goalPv) && !money(home.groupPv) && !money(home.personalPv);
   }
   function add(a, b) { return a + b; }
+  function readSopGoal(src) {
+    if (!src) return null;
+    if (src.goalSop != null && src.goalSop !== '') return Math.max(0, money(src.goalSop));
+    if (src.goalSopCount != null && src.goalSopCount !== '') return Math.max(0, money(src.goalSopCount));
+    return null;
+  }
+  function sopGoalOf(d) {
+    var g = readSopGoal(d);
+    return g == null ? 100 : g;
+  }
+  function sopCountOf(d) {
+    return ((d && d.sop && d.sop.length) || 0) + ((d && d.jangso && d.jangso.length) || 0);
+  }
   function pvOf(r) { return Math.max(0, money(r.pv)); }
   function amountOf(r) { return Math.max(0, money(r.amount)); }
   function summarize(d) {
@@ -519,6 +533,9 @@
     var goal = s.goal, group = s.groupPv;
     var pct = pctText(group, goal);
     var bar = goal ? Math.max(0, Math.min(100, group / goal * 100)) : 0;
+    var sopN = sopCountOf(d), sopG = sopGoalOf(d);
+    var sopPct = pctText(sopN, sopG);
+    var sopBar = sopG ? Math.max(0, Math.min(100, sopN / sopG * 100)) : 0;
     var asOf = koDay(d.homepage.asOf);
     var month = ymLabel(d.month);
     var empty = isEmptyData(d);
@@ -527,7 +544,12 @@
     html += '<div class="pv-sum" aria-label="이번달 점수 요약"><div><span>지금 그룹</span><b>' + fmt(group) + '<small>PV</small></b></div>';
     html += '<div><span>목표' + (pct ? ' ' + h(pct) : '') + '</span><b>' + (goal ? fmt(goal) : '—') + '</b></div>';
     html += '<div><span>예상</span><b>' + fmt(s.expected) + '<small>PV</small></b></div></div>';
-    if (goal) html += '<div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
+    html += '<div class="pv-bars"><div class="pv-bar"><div class="small muted">PV 목표' + (pct ? ' ' + h(pct) : '') + '</div>';
+    if (goal) html += '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(bar) + '" aria-label="PV 목표 대비 ' + h(pct) + '"><i style="width:' + bar + '%"></i></div>';
+    else html += '<p class="pv-sum-note">목표를 적으면 대비가 나와요.</p>';
+    html += '</div><div class="pv-bar"><div class="small muted">SOP 목표</div><b class="pv-sop-count">' + sopN + ' / ' + (sopG ? sopG + '개' : '—') + '</b><div class="small muted">장스오 포함</div>';
+    if (sopG) html += '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(sopBar) + '" aria-label="SOP 목표 ' + sopN + ' / ' + sopG + '개' + (sopPct ? ', ' + h(sopPct) : '') + '"><i style="width:' + sopBar + '%"></i></div>';
+    html += '</div></div>';
     html += '<p class="pv-sum-note">' + h((month ? month + ' · ' : '') + (asOf ? asOf + ' 기준' : '')) + (goal ? ' · 목표까지 ' + fmt(s.gapNow) + ' PV' : '목표를 적으면 대비가 나와요.') + (clean(d.homepage.abo) ? ' · ' + h(maskPerson(d.homepage.abo)) : '') + '</p>';
     if (!empty) html += groupHtml(groupTotals(d), h);
     html += tools;
@@ -606,7 +628,7 @@
       };
     }
     return {
-      updated: d.updated, month: d.month, goalPv: money(d.goalPv),
+      updated: d.updated, month: d.month, goalPv: money(d.goalPv), goalSop: readSopGoal(d),
       homepage: {
         asOf: d.homepage.asOf, abo: d.homepage.abo,
         personalPv: money(d.homepage.personalPv), personalBv: money(d.homepage.personalBv),
@@ -698,7 +720,7 @@
   var api = {
     maskPerson: maskPerson, showName: showName, maskFreeText: maskFreeText, addMonths: addMonths,
     nextSop: nextSop, aclixInfo: aclixInfo, upcoming: upcoming, summarize: summarize, audit: audit,
-    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, groupTotals: groupTotals, cycleMark: cycleMark, toneKey: toneKey, ensure: ensure, SELF: SELF
+    normalizeImport: normalizeImport, isPvFile: isPvFile, viewHtml: viewHtml, peopleBoards: peopleBoards, groupTotals: groupTotals, cycleMark: cycleMark, sopCountOf: sopCountOf, sopGoalOf: sopGoalOf, toneKey: toneKey, ensure: ensure, SELF: SELF
   };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') module.exports = api;
 })();
