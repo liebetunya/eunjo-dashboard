@@ -8,6 +8,9 @@ name: 사이트 배포 + 뉴스 갱신
 on:
   push:
     branches: [main]
+  # 앱 토큰으로 올린 push는 Actions가 안 도는 경우가 있어, 처음 배포는 PR 이벤트로도 실행해요.
+  pull_request:
+    branches: [main]
   schedule:
     - cron: "7,37 * * * *"   # 매시 7분, 37분 (UTC 기준 30분 간격)
   workflow_dispatch:
