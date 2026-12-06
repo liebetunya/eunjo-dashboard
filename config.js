@@ -12,7 +12,7 @@
  * 시각은 한국 시간(Asia/Seoul), 24시간제예요.
  */
 window.DASHBOARD_CONFIG = {
-  version: 8,
+  version: 9,
 
   // 브라우저 탭 제목
   title: '은조님 대시보드',
@@ -42,8 +42,8 @@ window.DASHBOARD_CONFIG = {
     { id: 'projects',  on: true,  size: 'full' },
 
     // ── 도구 ──
-    { id: 'links',     on: true,  size: 'half' },
-    { id: 'memo',      on: true,  size: 'half' },
+    { id: 'links',     on: false, size: 'half' },
+    { id: 'memo',      on: true,  size: 'full' },
     { id: 'clock',     on: false, size: 'half' },
     { id: 'expenses',  on: false, size: 'half' },
     { id: 'pomodoro',  on: false, size: 'half' }
