@@ -25,11 +25,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # 올리기와 배포를 나눠요. 한 잡에서 바로 배포하면 아티팩트가 아직 안 보여서
+  # "github-pages 아티팩트 없음"으로 실패하는 경우가 있어요.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: 뉴스 헤드라인 받기 (RSS → JSON)
@@ -42,5 +41,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
