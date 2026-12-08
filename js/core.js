@@ -216,6 +216,9 @@
     el.classList.toggle('is-empty', !ev);
   }
 
+  function avatarHtml() {
+    return '<img class="avatar" src="assets/profile.webp" width="34" height="34" alt="생활의기준 은조">';
+  }
   function shellHtml() {
     var r = route(), p = state.profile;
     var first = function (type) { var it = state.layout.find(function (i) { return i.type === type; }); return it ? '#/m/' + it.uid : '#/home'; };
@@ -229,9 +232,9 @@
         '<button class="side-search" data-action="picker">' + icon('search') + '<span>모듈 찾기·추가</span><kbd>⌘K</kbd></button>' +
         '<nav class="nav-list">' + navHtml() + '</nav>' +
         '<div class="sidebar-bottom"><a class="nav-link ' + (r.page === 'settings' ? 'active' : '') + '" href="#/settings">' + icon('settings') + '<span class="nav-text">설정·백업</span></a>' +
-          '<div class="profile"><span class="avatar">' + h((p.name || '나').slice(0, 1)) + '</span><div class="profile-copy"><strong>' + h(p.name) + '</strong><small>' + h(p.role) + '</small></div></div></div>' +
+          '<div class="profile">' + avatarHtml() + '<div class="profile-copy"><strong>' + h(p.name) + '</strong><small>' + h(p.role) + '</small></div></div></div>' +
       '</aside>' +
-      '<div class="workspace"><header class="topbar">' + brandHtml() + '<div class="topbar-right"><button class="icon-btn" data-action="picker" aria-label="모듈 찾기·추가">' + icon('search') + '</button><button class="icon-btn" data-action="edit" aria-label="배치 편집">' + icon('edit') + '</button></div></header>' +
+      '<div class="workspace"><header class="topbar">' + brandHtml() + '<div class="topbar-right"><a class="profile-mini" href="#/settings">' + avatarHtml() + '</a><button class="icon-btn" data-action="picker" aria-label="모듈 찾기·추가">' + icon('search') + '</button><button class="icon-btn" data-action="edit" aria-label="배치 편집">' + icon('edit') + '</button></div></header>' +
         '<a class="next-bar" id="next-bar" href="#/home" aria-live="polite">' + nextBarHtml() + '</a>' +
         '<main id="main" class="main" tabindex="-1"></main></div>' +
       '<nav class="mobile-nav" aria-label="모바일 메뉴">' +
@@ -294,7 +297,7 @@
     var p = state.profile;
     return '<div class="heading"><div><h1>설정·백업</h1><p>화면 배치와 모듈 데이터는 이 브라우저에만 저장돼요. 다른 기기로 옮길 때는 JSON으로 내보내세요.</p></div></div>' +
       '<div class="grid">' +
-      '<section class="card pad"><div class="card-title"><h2>' + icon('settings') + '프로필</h2></div><form class="stack" data-form="profile"><label class="small">이름<input type="text" name="name" maxlength="20" value="' + h(p.name) + '"></label><label class="small">한 줄 소개<input type="text" name="role" maxlength="30" value="' + h(p.role) + '"></label><div><button class="btn primary small">저장</button></div></form></section>' +
+      '<section class="card pad"><div class="card-title"><h2>' + icon('settings') + '프로필</h2></div><div class="profile settings-profile">' + avatarHtml() + '<div class="profile-copy"><strong>' + h(p.name) + '</strong><small>' + h(p.role) + '</small></div></div><form class="stack" data-form="profile"><label class="small">이름<input type="text" name="name" maxlength="20" value="' + h(p.name) + '"></label><label class="small">한 줄 소개<input type="text" name="role" maxlength="30" value="' + h(p.role) + '"></label><div><button class="btn primary small">저장</button></div></form></section>' +
       '<section class="card pad"><div class="card-title"><h2>' + icon('download') + '백업</h2></div><div class="stack"><button class="btn" data-action="export">' + icon('download') + 'JSON으로 내보내기</button><label class="btn">' + icon('upload') + 'JSON 가져오기<input type="file" accept="application/json,.json" data-action="import" hidden></label><button class="btn danger" data-action="reset">' + icon('trash') + '처음 상태로 되돌리기</button></div><p class="data-note">가져오기를 하면 지금 화면 배치와 데이터가 파일 내용으로 바뀌어요.</p></section>' +
       '<section class="card pad size-full mod"><div class="card-title"><h2>' + icon('info') + '등록된 모듈</h2></div><ul class="list">' + registryOrder.map(function (id) { var d = registry[id]; return '<li>' + icon(d.icon) + '<span class="grow"><strong>' + h(d.title) + '</strong> <span class="chip gray">' + h(id) + '</span><br><span class="small muted">' + h(d.description || '') + '</span></span></li>'; }).join('') + '</ul><p class="data-note">새 모듈 만드는 법은 저장소의 README.md를 보세요.</p></section>' +
       '</div>' + footerHtml();

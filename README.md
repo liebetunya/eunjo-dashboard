@@ -114,6 +114,7 @@ GitHub에서 `config.js` 파일을 열고 연필(✎) 버튼으로 바로 고칠
 - **뉴스 RSS**: 웹페이지는 다른 사이트의 RSS를 직접 못 읽어요(CORS). 그래서 **GitHub Actions**(`.github/workflows/pages.yml`)가
   30분마다 언론사 공개 RSS를 받아 `data/news/*.json` 으로 만들고 사이트와 함께 올려요. **제목·링크·시간만** 쓰고 기사 본문은 저장하지 않아요.
   제목을 누르면 언론사 사이트로 가요. (GitHub이 저장소를 60일 넘게 쓰지 않으면 자동 실행을 멈출 수 있어요. 그땐 Actions 탭에서 다시 켜세요.)
+  이 저장소는 `aihubos/dashboard-reference`의 **포크**예요. 포크에서는 예약(`schedule`) 실행이 기본으로 꺼지고, cron을 마지막으로 고친 사람 계정으로 돌아가요. 그 문장이 원본 그대로면 예약 실행이 **0건**으로 남아요. cron을 이 저장소에서 한 번 고치면(지금 워크플로는 UTC 매시 8분·38분) 다시 등록돼요.
 - 일부 언론사 RSS는 주소가 바뀌거나 막힐 수 있어요. 안 보이는 언론사는 목록에서 자동으로 빠져요.
 
 ## 폴더 구조
@@ -127,6 +128,7 @@ modules/*.js      모듈 하나 = 파일 하나
 data/routine.json       2026.11.28 하루일과
 data/briefing.json      아침 합본 브리핑 (main에 올리면 사이트에 반영)
 scripts/fetch_news.py   RSS → data/news/*.json (Actions가 실행)
+scripts/to_briefing_json.py   합본 음성 원고(+출처 마크다운) → data/briefing.json
 .github/workflows/pages.yml   배포 + 뉴스 갱신 자동화
 ```
 
