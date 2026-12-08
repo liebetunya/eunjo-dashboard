@@ -38,7 +38,9 @@ kbd{font-family:inherit;font-size:11px;padding:1px 5px;border:1px solid var(--li
 .profile-copy{flex:1;min-width:0}
 .profile strong{display:block;font-size:14px}
 .profile small{color:var(--muted);font-size:12px}
-.avatar{width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--primary-dark);display:grid;place-items:center;font-weight:800}
+.avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--soft);display:block;flex:none}
+.profile-mini{display:flex;align-items:center;margin-right:2px;border-radius:50%}
+.settings-profile{margin-bottom:12px}
 .workspace{min-width:0}
 .topbar{display:none}
 .main{width:100%;max-width:1048px;margin:0 auto;padding:24px}
@@ -366,6 +368,7 @@ details.fold summary{font-size:13px;color:var(--primary-dark);font-weight:700;cu
 .briefing-item{padding:8px 0;border-top:1px solid #EEF1F5}
 .briefing-item strong{display:block;font-size:14px;line-height:1.45}
 .briefing-item p{margin-top:4px;font-size:13px;line-height:1.65;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.briefing-item.text-only p{margin-top:0}
 .briefing-links{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:6px}
 .briefing-links a{font-size:12px;font-weight:800;color:var(--primary-dark);text-decoration:underline}
 .news-rss{margin-top:12px}

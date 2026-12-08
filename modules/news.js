@@ -1,5 +1,7 @@
 /* 뉴스 — 기본 화면은 그날 아침 합본 브리핑(data/briefing.json)이에요.
  * 스키마: date, dow, title, spokenAt, note, order[], sections[].id/title/items[].title/text/links[].label/url
+ * title 이 비어 있으면 본문만 보여요. 본문이 "짧은 표지. 이어지는 문장"이면 그 표지만 제목으로 꺼내요.
+ * 예전 파일처럼 title 이 있으면 그 제목을 그대로 써요.
  * 항목이 있는 섹션만 order 순서로 보여요. 비어 있거나 없는 섹션(예: 기업마당)은 자리를 만들지 않아요.
  * 언론사 RSS 헤드라인은 아래쪽 접힘에만 있어요. 브리핑 파일이 없으면 RSS를 브리핑인 것처럼 보여주지 않아요.
  *
@@ -39,6 +41,13 @@
     var d = new Date(iso); if (isNaN(d.getTime())) return '';
     var g = Dashboard.seoulParts(d);
     return g.hour + ':' + g.minute;
+  }
+  function leadTitle(text) {
+    var t = String(text || '').trim();
+    var m = t.match(/^(.{2,22}?)(?:입니다|이에요|예요)\.\s+\S/);
+    if (!m) return '';
+    var lead = m[1].replace(/^(?:첫째|둘째|셋째|넷째|다음으로|마지막으로)\s*[,，]?\s*/, '').trim();
+    return lead.length >= 2 ? lead : '';
   }
   function orderedSections(doc) {
     var list = ((doc && doc.sections) || []).filter(function (s) {
@@ -100,15 +109,15 @@
         return '<section class="briefing-sec" data-section="' + h(sec.id || '') + '">' +
           (String(sec.title || '').trim() ? '<h3>' + h(sec.title) + '</h3>' : '') +
           items.map(function (it) {
-            var title = String(it.title || '').trim();
             var text = it.text == null ? '' : String(it.text);
+            var title = String(it.title || '').trim() || leadTitle(text);
             var links = (it.links || []).filter(function (l) { return l && (l.label || l.url); });
             var linkHtml = links.length ? '<div class="briefing-links">' + links.map(function (l) {
               var url = ctx.safeUrl(l.url || '');
               var label = l.label || l.url || '링크';
               return url ? '<a href="' + h(url) + '" target="_blank" rel="noopener noreferrer">' + h(label) + '</a>' : '<span>' + h(label) + '</span>';
             }).join('') + '</div>' : '';
-            return '<article class="briefing-item">' + (title ? '<strong>' + h(title) + '</strong>' : '') +
+            return '<article class="briefing-item' + (title ? '' : ' text-only') + '">' + (title ? '<strong>' + h(title) + '</strong>' : '') +
               (text ? '<p>' + h(text) + '</p>' : '') + linkHtml + '</article>';
           }).join('') + '</section>';
       }).join('');
