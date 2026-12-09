@@ -1,3 +1,9 @@
 data/news/*.json
 _site/
 .DS_Store
+
+# 이번달 점수 원본(고객 이름·번호·금액·PV). 암호문 data/pv.enc.json 만 올려요.
+*PV-*.json
+*pv-*.json
+amway-pv-*.json
+pv-*.json

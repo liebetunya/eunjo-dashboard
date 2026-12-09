@@ -104,7 +104,7 @@ kbd{font-family:inherit;font-size:11px;padding:1px 5px;border:1px solid var(--li
 /* form */
 .field{display:flex;gap:6px;flex-wrap:wrap}
 .field>input,.field>select{flex:1;min-width:0}
-input[type=text],input[type=url],input[type=number],input[type=date],input[type=time],select,textarea{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;width:100%}
+input[type=text],input[type=url],input[type=number],input[type=password],input[type=date],input[type=time],select,textarea{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;width:100%}
 textarea{resize:vertical;min-height:120px;line-height:1.55}
 input:focus,select:focus,textarea:focus{outline:2px solid #aacfff;border-color:var(--primary)}
 label.inline{display:flex;align-items:center;gap:8px;font-size:14px}
@@ -310,7 +310,16 @@ details.fold summary{font-size:13px;color:var(--primary-dark);font-weight:700;cu
 .pv-form label{min-width:0;font-size:12px;color:var(--muted)}
 .pv-form .wide{grid-column:1/-1}
 .pv-form input:not([type=checkbox]),.pv-form select{width:100%;min-width:0;max-width:100%}
-.pv-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pv-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.pv-pass{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0 0 12px;padding:10px 12px;background:#F7F9FC;border:1px solid var(--line);border-radius:12px}
+.pv-pass label{flex:1 1 200px;min-width:0;font-size:13px;font-weight:700;color:var(--ink-2);line-height:1.4}
+.pv-pass input{display:block;margin-top:6px}
+.pv-pass .btn{flex:none}
+.pv-pass-note,.pv-pass-err{flex:1 0 100%;margin:0;font-size:12px;line-height:1.45}
+.pv-pass-note{color:var(--muted)}
+.pv-pass-err{color:var(--red)}
+.pv-forget{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;min-height:30px;padding:0 4px;cursor:pointer}
+.pv-forget:hover{color:var(--ink-2)}
 .pv-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pv-sum span{display:block;font-size:12px;color:var(--muted);line-height:1.35}
 .pv-sum b{display:block;margin-top:2px;font-size:20px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.15}
