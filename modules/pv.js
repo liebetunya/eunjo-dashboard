@@ -1,5 +1,6 @@
 /* 이번달 점수 — 그룹 PV 목표, 스마트 오더(SOP)·장스오 회차, 다음 혜택.
- * 처음에는 비어 있어요. 카드에서 JSON을 가져오면 이 브라우저(localStorage)에만 저장돼요.
+ * 공개 파일 data/pv.enc.json 은 암호문만 있어요. 암호를 한 번 넣으면 이 브라우저에만 풀어서 저장해요.
+ * 파일을 못 열면 이미 이 기기에 있는 숫자를 그대로 보여요.
  * 화면의 고객 이름은 성을 두고 나머지 음절은 초성만 보여요.
  * 본인(이은조)과, 본인이 포함된 계정 표기(이은조 & …)는 그대로예요. * 로만 가려진 이름은 그대로 둬요.
  * 공개 저장소에는 고객 이름·번호·금액·PV·BV·회차를 넣지 마세요. */
@@ -574,7 +575,7 @@
     if (!empty) html += groupHtml(groupTotals(d), h);
     html += tools;
     if (empty) {
-      html += '<p class="data-note">「JSON 가져오기」로 이번 달 파일을 고르면 사람 카드가 채워져요. 숫자를 바꾸려면 파일을 다시 가져오세요.</p>';
+      html += '<p class="data-note">암호를 한 번 넣으면 이번 달 점수가 열려요. 파일을 직접 고르려면 「JSON 가져오기」를 누르세요.</p>';
       html += '<p class="empty">아직 이번 달 사람이 없어요.</p>';
     } else {
       html += '<div class="pv-grid">' + people.map(function (g) { return personCard(g, h, d.month); }).join('') + '</div>';
@@ -666,12 +667,224 @@
     };
   }
 
+  /* 매달 파일이 새 salt로 바뀌어도 다시 묻지 않으려고, 이 기기에 암호 문장과 그 salt의 AES 키를 같이 기억해요.
+   * AES 키만 있으면 salt가 바뀔 때마다 암호를 다시 넣어야 해요. 대시보드 백업 JSON에는 넣지 않아요. */
+  var KEY_STORE = 'eunjo-dashboard:pv-key';
+  var ENC_URL = 'data/pv.enc.json';
+  var pull = {
+    gen: 0,
+    needPass: false,
+    error: '',
+    busy: false,
+    envelope: null,
+    appliedCt: '',
+    placeholder: false,
+    showingSample: false,
+    focusPass: false,
+    unsupported: false
+  };
+
+  function cryptoApi() {
+    var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {});
+    return g.PvCrypto || null;
+  }
+  function cryptoReady() {
+    var api = cryptoApi();
+    return !!(api && api.supported() && typeof fetch === 'function');
+  }
+  function secretRecord() {
+    try {
+      var raw = localStorage.getItem(KEY_STORE);
+      if (!raw) return null;
+      var j = JSON.parse(raw);
+      if (!j || j.v !== 1) return null;
+      if (typeof j.pass === 'string' && j.pass) return j;
+      if (typeof j.key === 'string' && j.key && typeof j.salt === 'string' && j.salt) return j;
+    } catch (e) {}
+    return null;
+  }
+  function saveSecret(rec) {
+    try { localStorage.setItem(KEY_STORE, JSON.stringify(rec)); } catch (e) {}
+  }
+  function clearSecret() {
+    try { localStorage.removeItem(KEY_STORE); } catch (e) {}
+  }
+  function samePv(a, b) {
+    return JSON.stringify(exportObj(ensure(a))) === JSON.stringify(exportObj(ensure(b)));
+  }
+  function passFormHtml(h) {
+    var note = pull.placeholder ? '<p class="pv-pass-note">지금은 예시 파일이에요.</p>' : '';
+    var err = pull.error ? '<p class="pv-pass-err" role="alert">' + h(pull.error) + '</p>' : '';
+    var dis = pull.busy ? ' disabled' : '';
+    return '<form class="pv-pass" data-pv-pass autocomplete="off">' +
+      '<label>암호를 한 번만 넣어 주세요' +
+      '<input type="password" name="pv-pass" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"' + dis + '>' +
+      '</label>' +
+      '<button type="submit" class="btn small primary"' + dis + '>' + (pull.busy ? '확인하고 있어요…' : '열기') + '</button>' +
+      note + err + '</form>';
+  }
+  function extraHtml(h, d) {
+    if (pull.unsupported && isEmptyData(d)) return '<p class="pv-sum-note">이 브라우저에서는 암호 파일을 열 수 없어요. JSON 가져오기를 써 주세요.</p>';
+    if (pull.needPass) return passFormHtml(h);
+    if (pull.showingSample) return '<p class="pv-sum-note">예시 숫자예요. 이번 달 파일이 올라오면 바뀌어요.</p>';
+    return '';
+  }
+  function wrongPassMessage() {
+    if (pull.envelope && pull.envelope.placeholder) return '예시 파일이에요. 암호가 맞지 않아요. 지금 숫자는 그대로 둘게요.';
+    return '암호가 맞지 않아요. 다시 넣어 주세요.';
+  }
+  function remember(pass, opened) {
+    if (!pass || !opened || !opened.keyB64) return;
+    saveSecret({ v: 1, pass: pass, salt: opened.salt, key: opened.keyB64 });
+  }
+  function applyOpened(opened, ctx, silent) {
+    var json = opened && opened.data;
+    pull.busy = false;
+    if (!isPvFile(json)) {
+      pull.appliedCt = pull.envelope ? pull.envelope.ct : pull.appliedCt;
+      pull.needPass = false;
+      pull.error = '';
+      ctx.toast('파일을 열었지만 이번달 점수 형식이 아니에요');
+      ctx.rerender();
+      return;
+    }
+    var current = ensure(ctx.data);
+    var next = normalizeImport(json);
+    if (!next.month) next.month = current.month;
+    var sampleFile = !!(pull.envelope && pull.envelope.placeholder);
+    var wasSample = pull.showingSample;
+    var wasPass = pull.needPass;
+    pull.appliedCt = pull.envelope ? pull.envelope.ct : '';
+    pull.placeholder = sampleFile;
+    pull.needPass = false;
+    pull.error = '';
+    if (sampleFile && !isEmptyData(current) && !samePv(current, next)) {
+      pull.showingSample = false;
+      if (!silent) ctx.toast('예시 파일이라 지금 숫자는 그대로 둘게요');
+      ctx.rerender();
+      return;
+    }
+    pull.showingSample = sampleFile;
+    if (!samePv(current, next)) {
+      ctx.save(next);
+      if (!silent) ctx.toast(sampleFile ? '예시 숫자를 열었어요' : '이번달 점수를 열었어요');
+      return;
+    }
+    if (!silent || wasPass || wasSample !== pull.showingSample) {
+      if (!silent) ctx.toast(sampleFile ? '예시 숫자를 열었어요' : '이번달 점수를 열었어요');
+      ctx.rerender();
+    }
+  }
+  function failPass(ctx) {
+    pull.busy = false;
+    pull.needPass = true;
+    pull.error = wrongPassMessage();
+    pull.focusPass = true;
+    clearSecret();
+    ctx.rerender();
+  }
+  function unlock(passphrase, ctx) {
+    var api = cryptoApi();
+    var env = pull.envelope;
+    if (!api || !env || pull.busy) return;
+    pull.busy = true;
+    pull.error = '';
+    ctx.rerender();
+    var gen = pull.gen;
+    var ct = env.ct;
+    api.openWithPassphrase(env, passphrase).then(function (opened) {
+      if (pull.gen !== gen || !pull.envelope || pull.envelope.ct !== ct) return;
+      remember(passphrase, opened);
+      applyOpened(opened, ctx, false);
+    }).catch(function () {
+      if (pull.gen !== gen || !pull.envelope || pull.envelope.ct !== ct) return;
+      failPass(ctx);
+    });
+  }
+  function forgetKey(ctx) {
+    clearSecret();
+    pull.appliedCt = '';
+    pull.showingSample = false;
+    pull.busy = false;
+    pull.error = '';
+    pull.needPass = !!(pull.envelope && cryptoReady());
+    ctx.toast('이 기기에 저장된 암호를 지웠어요');
+    ctx.rerender();
+  }
+  function openSilently(env, rec, ctx, gen) {
+    var api = cryptoApi();
+    var ct = env.ct;
+    var salt = String(env.salt || '').replace(/\s+/g, '');
+    var job;
+    if (rec.key && rec.salt === salt) {
+      job = api.openWithRawKey(env, rec.key).catch(function () {
+        if (!rec.pass) throw new Error('key');
+        return api.openWithPassphrase(env, rec.pass).then(function (opened) {
+          remember(rec.pass, opened);
+          return opened;
+        });
+      });
+    } else if (rec.pass) {
+      job = api.openWithPassphrase(env, rec.pass).then(function (opened) {
+        remember(rec.pass, opened);
+        return opened;
+      });
+    } else {
+      if (!pull.needPass) {
+        pull.needPass = true;
+        ctx.rerender();
+      }
+      return;
+    }
+    job.then(function (opened) {
+      if (pull.gen !== gen || pull.busy) return;
+      if (!pull.envelope || pull.envelope.ct !== ct) return;
+      applyOpened(opened, ctx, true);
+    }).catch(function () {
+      if (pull.gen !== gen || pull.busy) return;
+      if (!pull.envelope || pull.envelope.ct !== ct) return;
+      failPass(ctx);
+    });
+  }
+  function pullEncrypted(ctx) {
+    var gen = ++pull.gen;
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctrl) ctx.onCleanup(function () { try { ctrl.abort(); } catch (e) {} });
+    fetch(ENC_URL + '?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
+      if (!res.ok) throw new Error('http');
+      return res.json();
+    }).then(function (env) {
+      if (gen !== pull.gen || pull.busy) return;
+      if (!env || typeof env !== 'object' || Array.isArray(env) || env.v !== 1 || typeof env.ct !== 'string' || typeof env.salt !== 'string' || typeof env.iv !== 'string') return;
+      pull.envelope = env;
+      pull.placeholder = env.placeholder === true;
+      var rec = secretRecord();
+      var salt = String(env.salt).replace(/\s+/g, '');
+      var canKey = !!(rec && rec.key && rec.salt === salt);
+      var canPass = !!(rec && rec.pass);
+      if (rec && pull.appliedCt && pull.appliedCt === env.ct && (canKey || canPass)) {
+        pull.needPass = false;
+        return;
+      }
+      if (!canKey && !canPass) {
+        if (!pull.needPass) {
+          pull.needPass = true;
+          ctx.rerender();
+        }
+        return;
+      }
+      openSilently(env, rec, ctx, gen);
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') return;
+    });
+  }
+
   Dashboard.registerModule({
     id: 'pv',
     title: '이번달 점수',
     icon: 'target',
     size: 'full',
-    description: '그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 숫자는 비어 있고, JSON을 가져오면 이 브라우저에만 저장돼요.',
+    description: '그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 암호로 잠긴 파일을 열면 이 브라우저에만 저장돼요.',
     defaults: function () {
       var g = Dashboard.seoulParts(new Date());
       var d = ensure({});
@@ -685,16 +898,28 @@
         label: '이번 달 그룹 PV',
         value: fmt(s.groupPv),
         unit: 'PV',
-        note: s.goal ? ('목표 ' + fmt(s.goal) + ' 대비 ' + pctText(s.groupPv, s.goal)) : '목표를 적거나 JSON을 가져오세요'
+        note: s.goal ? ('목표 ' + fmt(s.goal) + ' 대비 ' + pctText(s.groupPv, s.goal)) : (isEmptyData(d) ? '암호를 넣으면 이번 달 점수가 열려요' : '목표를 적으면 대비가 나와요')
       };
     },
     render: function (el, ctx) {
       var d = ensure(ctx.data);
-      el.innerHTML = viewHtml(d, ctx.h);
+      pull.unsupported = !cryptoReady();
+      el.innerHTML = extraHtml(ctx.h, d) + viewHtml(d, ctx.h);
+      if (secretRecord()) {
+        var actions = el.querySelector('.pv-actions');
+        if (actions) actions.insertAdjacentHTML('beforeend', '<button type="button" class="pv-forget" data-pv="forget">암호 지우기</button>');
+      }
+      if (pull.focusPass) {
+        var field = el.querySelector('[name="pv-pass"]');
+        if (field && !field.disabled) field.focus();
+        pull.focusPass = false;
+      }
       function onClick(e) {
         var t = e.target.closest('[data-pv]');
-        if (!t || t.tagName === 'INPUT') return;
-        if (t.getAttribute('data-pv') === 'export') exportCard(d, ctx);
+        if (!t || t.tagName === 'INPUT' || t.tagName === 'LABEL') return;
+        var action = t.getAttribute('data-pv');
+        if (action === 'export') exportCard(ensure(ctx.data), ctx);
+        else if (action === 'forget') forgetKey(ctx);
       }
       function onChange(e) {
         var input = e.target;
@@ -705,23 +930,44 @@
         var reader = new FileReader();
         reader.onload = function () {
           try {
+            var cur = ensure(ctx.data);
             var j = JSON.parse(reader.result);
             if (!isPvFile(j)) { ctx.toast('이 파일은 이번달 점수 JSON이 아니에요. 설정·백업 파일은 설정 화면에서 가져오세요'); return; }
-            if (!isEmptyData(d) && !confirm('이 카드의 이번달 점수를 파일 내용으로 바꿀까요? 이 브라우저에만 저장돼요.')) return;
+            if (!isEmptyData(cur) && !confirm('이 카드의 이번달 점수를 파일 내용으로 바꿀까요? 이 브라우저에만 저장돼요.')) return;
             var next = normalizeImport(j);
-            if (!next.month) next.month = d.month;
+            if (!next.month) next.month = cur.month;
+            pull.appliedCt = '';
+            pull.showingSample = false;
             ctx.save(next);
             ctx.toast('이번달 점수를 가져왔어요');
           } catch (err) { ctx.toast('JSON을 읽지 못했어요'); }
         };
         reader.readAsText(file);
       }
+      function onSubmit(e) {
+        var form = e.target;
+        if (!form || !form.getAttribute || form.getAttribute('data-pv-pass') == null) return;
+        e.preventDefault();
+        if (pull.busy) return;
+        var input = form.querySelector('input');
+        var value = input ? input.value : '';
+        if (!value) {
+          pull.error = '암호를 넣어 주세요.';
+          pull.focusPass = true;
+          ctx.rerender();
+          return;
+        }
+        unlock(value, ctx);
+      }
       el.addEventListener('click', onClick);
       el.addEventListener('change', onChange);
+      el.addEventListener('submit', onSubmit);
       ctx.onCleanup(function () {
         el.removeEventListener('click', onClick);
         el.removeEventListener('change', onChange);
+        el.removeEventListener('submit', onSubmit);
       });
+      if (!pull.unsupported) pullEncrypted(ctx);
     }
   });
 

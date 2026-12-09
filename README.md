@@ -20,7 +20,7 @@
 | 할 일 | `modules/todo.js` | 추가·체크·삭제·필터·중요 표시 |
 | 회의·미팅 노트 | `modules/meetings.js` | 회의 유형·참석자·결정 사항·후속 할 일 (사업자용) |
 | 매출·KPI | `modules/kpi.js` | 월별 매출 막대, 목표 대비 %, 전월 대비, **검산** (사업자용) |
-| 이번달 점수 | `modules/pv.js` | 그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. 숫자는 비어 있고 JSON 가져오기로 이 브라우저에만 채워요. 매출·KPI 카드는 꺼져 있어요 |
+| 이번달 점수 | `modules/pv.js` | 그룹 PV 목표, 스마트 오더·장스오 회차, 다음 혜택. `data/pv.enc.json` 암호문을 휴대폰에서 한 번 열면 이 브라우저에만 저장해요. 매출·KPI 카드는 꺼져 있어요 |
 | 프로젝트 진행상황 | `modules/projects.js` | 마일스톤·마감일·진행률·D-day |
 | 즐겨찾기 / 메모 | `links.js` / `memo.js` | 자주 가는 사이트, 자동 저장 메모 |
 | 시계·지출 요약·집중 타이머 | `clock.js` / `expenses.js` / `pomodoro.js` | 기본은 꺼져 있어요 (`config.js`에서 켜기) |
@@ -60,7 +60,23 @@ GitHub에서 `config.js` 파일을 열고 연필(✎) 버튼으로 바로 고칠
 - **회의 노트**: 기본은 `data/meetings.json` 이에요. 카드에서 고치면 이 브라우저에만 남아요. **고객 이름·전화번호는 공개 저장소에 올리지 마세요.**
 - **매출·KPI**: 기본으로 꺼져 있어요. **실제 매출은 공개 저장소에 올리지 마세요.**
   (브라우저에 적은 내용은 저장소에 올라가지 않아요. 파일에 직접 적으면 공개돼요.)
-- **이번달 점수**: 카드의 **JSON 가져오기**로 이번 달 파일을 고르면 숫자와 회차가 채워져요. 화면의 단위는 PV예요. 고친 숫자는 이 브라우저에만 남고, 설정·백업 내보내기에도 같이 들어가요. 고객 이름은 성+초성만 보여요. 그 파일은 저장소에 올리지 마세요.
+- **이번달 점수**: 화면을 열면 `data/pv.enc.json` 을 받아서, 이 기기에 기억된 암호로 풀어요. 처음이면 카드에 암호를 한 번만 넣어요. 틀린 암호는 다시 넣을 수 있고, 파일을 못 열면 이 브라우저에 있던 숫자를 그대로 보여요. **암호 지우기**는 그 기억만 지우고 숫자는 남겨요. JSON 가져오기도 그대로 있어요. 화면의 단위는 PV이고, 고객 이름은 성+초성만 보여요. 고객 이름·번호·금액이 든 원본 JSON은 저장소에 올리지 마세요.
+
+### 이번달 점수 올리기
+
+원본 JSON은 `.gitignore` 에 있어요 (`*PV-*.json`, `*pv-*.json`, `amway-pv-*.json`, `pv-*.json`). 저장소에 올리는 파일은 암호문 `data/pv.enc.json` 하나예요. 지금 들어 있는 파일은 **가짜 예시**(`placeholder: true`, 암호 `sample-only`)이고, 아래 명령으로 덮어써요. 암호는 환경 변수로만 넣어요.
+
+```bash
+PV_PASSPHRASE='암호' node tools/encrypt-pv.mjs ./원본.json data/pv.enc.json
+```
+
+저장 전에 브라우저와 같은 코드로 다시 열어 확인해요. 확인만 할 때:
+
+```bash
+PV_PASSPHRASE='암호' node tools/encrypt-pv.mjs --check data/pv.enc.json
+```
+
+암호문에는 형식만 보여요. `v` 1, `alg` AES-256-GCM, `kdf` PBKDF2-SHA256, `iter` 600000, `salt` 16바이트, `iv` 12바이트, `ct` 는 암호문 뒤에 인증 태그가 붙은 것. 이름·금액·날짜는 없어요.
 
 ## 새 모듈 만들기 — 3단계
 
@@ -124,7 +140,9 @@ index.html        화면 틀 + 모듈 목록(<script>) + 검색용 제목·설�
 config.js         ★ 내 설정: 모듈 켜기/끄기·순서·크기
 css/app.css       디자인 (사이드바·카드·모바일 하단 탭)
 js/core.js        엔진: 모듈 등록·배치·저장·내보내기
+js/pv-crypto.js   이번달 점수 암호 (브라우저·암호화 스크립트가 같이 씀)
 modules/*.js      모듈 하나 = 파일 하나
+tools/encrypt-pv.mjs   이번달 점수 JSON → data/pv.enc.json
 data/routine.json       2026.11.28 하루일과
 data/briefing.json      아침 합본 브리핑 (main에 올리면 사이트에 반영)
 scripts/fetch_news.py   RSS → data/news/*.json (Actions가 실행)

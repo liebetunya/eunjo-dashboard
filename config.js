@@ -30,7 +30,7 @@ window.DASHBOARD_CONFIG = {
     { id: 'weather',   on: true,  size: 'full', settings: { place: 'dongsak' } },   // 평택 동삭동
     { id: 'routine',   on: true,  size: 'half' },
     { id: 'news',      on: true,  size: 'half', settings: { view: 'briefing', category: 'general', feed: 'yna', count: 8 } },  // 기본은 data/briefing.json. RSS는 카드 아래 접힘. category: general | economy | it
-    { id: 'pv',        on: true,  size: 'full' },   // 이번 달 사업 PV. 숫자는 비어 있고, 카드에서 JSON을 가져오면 이 브라우저에만 저장
+    { id: 'pv',        on: true,  size: 'full' },   // 이번 달 사업 PV. data/pv.enc.json 을 암호로 열면 이 브라우저에만 저장
 
     // ── 일정·기록 ──
     { id: 'calendar',  on: true,  size: 'full' },
