@@ -12,7 +12,7 @@ import argparse, datetime, json, re, sys
 from urllib.parse import urlparse
 
 SECTIONS = [  # 전환 문장 속 이름 -> (id, 대시보드 제목)
-    ('외신 정리', 'world', '외신 정리'),
+    ('외신', 'world', '외신 정리'),
     ('관심 부동산', 'realestate', '관심 부동산 지역'),
     ('관심 종목', 'stocks', '관심 종목'),
     ('투자 흐름 소식', 'invest', '투자 흐름 소식'),
